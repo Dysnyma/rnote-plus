@@ -1,109 +1,81 @@
-# Build Instructions for Windows
+# 在 Windows x64 构建 Rnote Plus
 
-## Prerequisites
+## 开发环境
 
-- Install [MSYS2](https://www.msys2.org/).
-- Install [Rust](https://www.rust-lang.org/).
-- Optional for building the installer: Install [Inno Setup](https://jrsoftware.org/isinfo.php).
+使用 MSYS2 的 UCRT64 终端。Meson 查找 GLib/GIO ≥ 2.88、Cairo ≥ 1.18、GTK ≥ 4.22、Libadwaita ≥ 1.9 和 AppStream ≥ 1.0。Windows CI 使用 Rust 1.100 GNU 工具链，生成安装器需要 Inno Setup 6。完整包名在 [justfile](../justfile) 的 `prerequisites-win` 配方中。
 
-> The following instructions assume that the default installation directories were used.
+先检查现有工具。需要独立环境时，将 [MSYS2 官方 x86_64 基础包](https://github.com/msys2/msys2-installer/releases) 和 [Inno Setup 6.4.3](https://github.com/jrsoftware/issrc/releases/tag/is-6_4_3) 校验后分别展开到项目内的 `.local-tools/msys64` 和 `.local-tools/inno`。Inno Setup 支持 `/PORTABLE=1 /CURRENTUSER /DIR=<绝对路径>`。项目已忽略 `.local-tools` 和 `_mesonbuild`。
 
-### Path configuration 
+新检出时，在支持符号链接的目录运行以下命令。已有工作区可直接切换到 `dev`。
 
-Add the Rust binary directory to the MSYS2 `PATH` by adding the following line to `~/.bashrc`.
-
-```bash
-export PATH="$PATH:/c/Users/<user>/.cargo/bin"
+```powershell
+git clone -c core.symlinks=true -b dev https://github.com/Dysnyma/rnote-plus.git
+cd rnote-plus
+git submodule update --init --recursive
+Get-Item crates/rnote-ui/po/zh_CN.po | Select-Object LinkType,Target
 ```
 
-If you installed Inno Setup, append `:/c/Program Files (x86)/Inno Setup 6` to the path as well.
+如已安装 Rustup，可在仓库根目录的 PowerShell 会话中安装项目专用 GNU 工具链。完成后从同一目录打开 UCRT64。
 
-### Dependencies
+```powershell
+$env:RUSTUP_HOME = Join-Path $PWD '.local-tools/rustup'
+$env:CARGO_HOME = Join-Path $PWD '.local-tools/cargo'
+rustup toolchain install 1.100-x86_64-pc-windows-gnu --profile minimal --no-self-update
+$env:MSYSTEM = 'UCRT64'
+$env:CHERE_INVOKING = '1'
+& ./.local-tools/msys64/usr/bin/bash.exe --login -i
+```
 
-To install dependencies, install `just` and run the `prerequisites-win` command inside the MSYS2 terminal
+首次初始化这个 MSYS2 环境时，先执行 `pacman -Syu`。如果核心更新关闭终端，再打开同一 UCRT64 会话并重复更新。然后安装构建依赖。
+
 ```bash
-pacman -S just
+pacman -S --needed just
 just prerequisites-win
 ```
-Or run the corresponding `prerequisites-win` section in [the justfile](../../justfile) in a MSYS2 terminal manually.
 
-### Configuration
+## 编译、测试和运行
 
-Next, Rust's toolchain needs to be changed.
-
-```bash
-rustup toolchain install stable-gnu
-rustup default stable-gnu
-```
-
-To be able to create symlinks present in the project when its sources are cloned, make sure that the `Developer Mode`
-in Windows is enabled.
-It doesn't say it, but it enables permissions for users to create symlinks.
-
-Then clone the repository and initialize the submodules.
+以下命令在仓库根目录的 UCRT64 中执行。UCRT64 的程序目录需位于 Rust 目录之前，使 GCC 能加载匹配的 DLL。使用已存在的工具链时，按实际位置调整路径。这里的安装前缀是项目专用 UCRT64。
 
 ```bash
-git clone -c core.symlinks=true https://github.com/flxzt/rnote
-cd rnote/
-git submodule update --init --recursive
-```
-
-Or (from the ucrt64 terminal):
-
-```bash
-MSYS=winsymlinks:native git clone https://github.com/flxzt/rnote.git
-git submodule update --init --recursive
-```
-Verify that you see in `/crates/rnote-ui/po` the four files zh_CN.po, zh_HK.po, zh_SG.po and zh_TW.po as symlinks
-(and not as a text file with a single line inside).
-
-For unknown reasons, `libpthread.a` **and** `libpthread.dll.a` exist in `/ucrt64/lib/` and rustc apparently wants to
-link with both, resulting in "multiple definitions of pthread\_..." linker errors.
-To solve this (in a very hacky way), rename `libpthread.dll.a` to `libpthread.dll.a.bak`.
-
-```bash
-mv /ucrt64/lib/libpthread.dll.a /ucrt64/lib/libpthread.dll.a.bak
-```
-
-## Building the Application
-
-In the directory that you cloned Rnote into, run the following command to setup meson.
-
-```bash
-meson setup --prefix=C:/msys64/ucrt64 _mesonbuild
-```
-
-Then, the project can be compiled...
-
-```bash
+export PATH="/ucrt64/bin:$PWD/.local-tools/rustup/toolchains/1.100-x86_64-pc-windows-gnu/bin:$PWD/.local-tools/inno:$PATH"
+export LIBCLANG_PATH="$(cygpath -m /ucrt64/bin)"
+prefix="$(cygpath -m /ucrt64)"
+meson setup --prefix="$prefix" -Dwin-build-environment-path="$prefix" _mesonbuild
 meson compile -C _mesonbuild
-```
-
-...and installed.
-
-```bash
+meson test -C _mesonbuild --print-errorlogs
+_mesonbuild/rnote-plus-cli.exe test misc/file-tests/*.rnote
 meson install -C _mesonbuild
+/ucrt64/bin/rnote-plus.exe
 ```
 
-The installed binary can now be executed. It is located at `C:\msys64\ucrt64\bin\rnote.exe` and depends on the
-environment provided by MSYS2, so it is not portable.
+`meson install` 将程序、翻译、图标、声音和 Schema 放入该前缀。直接从构建目录双击 EXE 时，所需 DLL 与资源可能不在搜索路径上。调试构建可在 Meson setup 时使用 `-Dprofile=devel`。Meson 会将生成的 `config.rs` 写入源码目录，同一检出应依次构建不同 profile。
 
-## Building the Installer
-
-In order to build the installer, run the commands below.
+## 生成安装包
 
 ```bash
-meson compile rnote-gmo -C _mesonbuild
-meson compile build-installer -C _mesonbuild
+meson compile -C _mesonbuild rnote-plus-gmo
+meson compile -C _mesonbuild build-installer
 ```
 
-If successful, the generated installer will be located at `_mesonbuild/rnote-win-installer.exe`.
-If you did not install msys2/ucrt64 into the default directory (`C:\msys64\ucrt64`),
-then you will have to adjust the meson option called `win-build-environment-path` prior to building.
+默认产物为 `_mesonbuild/rnote-plus-win-installer.exe`。运行安装包后可在开始菜单打开 Rnote Plus。安装器默认不注册文件关联。勾选 “List Rnote Plus in Open with for .rnote files” 后，Windows 使用独立 ProgID 登记候选打开方式。要更改默认文档处理程序，由用户在 Windows 中选择。
 
-```bash
-meson configure -Dwin-build-environment-path='C:\path\to\msys64\ucrt64' _mesonbuild
-```
+## Windows 文件位置
 
-Likewise, you can adjust the output name of the installer using the `win-installer-name` option
-(which defaults to `rnote_installer`).
+| 用途 | 默认位置 |
+| --- | --- |
+| 程序 | 安装目录的 `bin/rnote-plus.exe` |
+| 安装资源 | 安装目录的 `share/rnote-plus`，编译后的 Schema 在 `share/glib-2.0/schemas` |
+| 用户设置 | `%LOCALAPPDATA%/rnote-plus/settings.ini`。设置了 `XDG_CONFIG_HOME` 时以该目录为根 |
+| 缓存与恢复草稿 | `%USERPROFILE%/.cache/rnote-plus/drafts`。设置了 `XDG_CACHE_HOME` 时以该目录为根，devel 在 `rnote-plus/devel/drafts` 下 |
+| 已保存文档 | 用户选择的位置。原子保存会在目标文件的父目录创建临时文件 |
+
+应用、GSettings、Windows 任务栏和安装器均使用 `io.github.dysnyma.rnoteplus`。开发 profile 在标识末尾加 `.Devel`。Windows 设置文件中的两个 profile 使用不同的 GSettings 路径。
+
+## 共存验收
+
+1. 记录原版的安装位置、当前默认打开方式及一项容易识别的设置。安装 Plus 到单独的 Rnote Plus 目录。
+2. 同时启动两者，核对窗口标题、任务栏和“关于”对话框。在 Plus 内调整设置，关闭并重开，确认修改已保存；随后检查原版设置。
+3. 复制一个原有 `.rnote` 文件。用 Plus 打开副本，绘制一笔并保存，关闭后重开核对笔迹；使用原版验证其版本支持的文件。压感需用真实数位笔测试。
+4. 在 Plus 新建无标题文档，启用自动保存后检查 `rnote-plus/drafts`。草稿恢复请使用测试用户或临时配置目录，避免打断实际笔记。
+5. 在测试用户下卸载 Plus，核对原版程序、打开方式和快捷方式。反向卸载测试应在另一个测试账户或虚拟机中进行。

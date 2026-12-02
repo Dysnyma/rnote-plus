@@ -45,8 +45,8 @@ Once you have all the required dependencies, you can clone the repository by nav
 in which to place the project and then running the following commands:
 
 ```sh
-git clone https://github.com/flxzt/rnote.git
-cd rnote
+git clone https://github.com/Dysnyma/rnote-plus.git
+cd rnote-plus
 git submodule update --init --recursive
 ```
 
@@ -55,7 +55,7 @@ Then, navigate into the `rnote` directory and follow the build and installation 
 ## Building and Installing the Project
 
 First, we have to setup the build directory. These steps will differ slightly from those listed in
-[BUILDING.md](https://github.com/flxzt/rnote/blob/main/BUILDING.md#build-with-meson).
+[BUILDING.md](../BUILDING.md#build-with-meson).
 
 First, we must setup the build directory. `prefix` will be set to `usr/local` here because `/usr` is
 [protected by SIP](https://support.apple.com/en-us/HT204899) by default.
@@ -67,7 +67,7 @@ instead if you'd like, but this isn't a recommended solution.
 meson setup --prefix=usr/local _mesonbuild
 ```
 
-Next, we have to build `rnote`.
+Next, we have to build `rnote-plus`.
 
 ```sh
 meson compile -C _mesonbuild
@@ -83,14 +83,14 @@ sudo meson install -C _mesonbuild
 
 We must also append the path to the directory containing the `gschema` file to the `GSETTINGS_SCHEMA_DIR` environment
 variable.
-You can simply run the following command before running `rnote` or add it to your `.zshrc`.
+You can simply run the following command before running `rnote-plus` or add it to your `.zshrc`.
 If you set `prefix` to a different path, you will have to alter the following command accordingly.
 
 ```sh
 GSETTINGS_SCHEMA_DIR=$GSETTINGS_SCHEMA_DIR:/usr/local/share/glib-2.0/schemas
 ```
 
-Now, `rnote` should be installed in `/usr/local/bin` (depending on what you set the value of `prefix` to be).
+Now, `rnote-plus` should be installed in `/usr/local/bin` (depending on what you set the value of `prefix` to be).
 
 ## Installing as an Application
 
