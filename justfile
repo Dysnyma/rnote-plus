@@ -91,11 +91,7 @@ prerequisites-win:
         mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-meson \
         mingw-w64-ucrt-x86_64-diffutils mingw-w64-ucrt-x86_64-desktop-file-utils mingw-w64-ucrt-x86_64-appstream \
         mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-libadwaita mingw-w64-ucrt-x86_64-angleproject
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-    export PATH="/c/Users/$(whoami)/.cargo/bin:$PATH"
-    echo 'export PATH="/c/Users/$(whoami)/.cargo/bin:/c/Program Files (x86)/Inno Setup 6:$PATH"' >> ~/.bashrc
-    rustup toolchain install stable-gnu
-    rustup default stable-gnu
+
 
 setup-dev *MESON_ARGS:
     meson setup \
@@ -113,7 +109,7 @@ setup-release *MESON_ARGS:
         {{ build_folder }}
 
 # in ucrt64 shell
-setup-win-installer installer_name="rnote-win-installer":
+setup-win-installer installer_name="rnote-plus-win-installer":
     meson setup \
         --prefix="{{ msys_env_prefix_path }}" \
         -Dprofile=default \
@@ -159,40 +155,40 @@ build-flatpak:
         --repo={{ flatpak_repo_folder }} \
         --force-clean \
         {{ flatpak_app_folder}} \
-        build-aux/com.github.flxzt.rnote.Devel.yaml
+        build-aux/io.github.dysnyma.rnoteplus.Devel.yaml
 
 build-flatpak-bundle:
     flatpak build-bundle \
         {{ flatpak_repo_folder }} \
-        com.github.flxzt.rnote.Devel.flatpak \
-        com.github.flxzt.rnote.Devel \
+        io.github.dysnyma.rnoteplus.Devel.flatpak \
+        io.github.dysnyma.rnoteplus.Devel \
         --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 
 build-win-installer: build
-    meson compile rnote-gmo -C {{ build_folder }}
+    meson compile rnote-plus-gmo -C {{ build_folder }}
     meson compile build-installer -C {{ build_folder }}
 
 install:
     meson install -C {{ build_folder }}
 
 install-flatpak:
-    flatpak-builder --user --install {{ flatpak_app_folder }} build-aux/com.github.flxzt.rnote.Devel.yaml
+    flatpak-builder --user --install {{ flatpak_app_folder }} build-aux/io.github.dysnyma.rnoteplus.Devel.yaml
 
 run-ui *ARGS:
-    {{ build_folder }}/target/debug/rnote {{ARGS}}
+    {{ build_folder }}/target/debug/rnote-plus {{ARGS}}
 
 run-cli *ARGS:
-    {{ build_folder }}/target/debug/rnote-cli {{ARGS}}
+    {{ build_folder }}/target/debug/rnote-plus-cli {{ARGS}}
 
 run-flatpak:
-    flatpak-builder --run {{ flatpak_app_folder }} build-aux/com.github.flxzt.rnote.Devel.yaml rnote
+    flatpak-builder --run {{ flatpak_app_folder }} build-aux/io.github.dysnyma.rnoteplus.Devel.yaml rnote-plus
 
 test:
     meson test -C {{ build_folder }}
     meson compile cargo-test -C {{ build_folder }}
 
 test-file-compatibility:
-    {{ build_folder }}/target/debug/rnote-cli test misc/file-tests/*.rnote
+    {{ build_folder }}/target/debug/rnote-plus-cli test misc/file-tests/*.rnote
 
 generate-docs:
     meson compile ui-cargo-doc -C {{ build_folder }}
@@ -206,7 +202,7 @@ Note that all entries with strings starting and ending like this "@<..>@" must b
 they are templated variables and will be replaced in the build process of the app.
 All changelog entries should be removed as well.')]
 update-translations-template:
-    meson compile rnote-pot -C {{ build_folder }}
+    meson compile rnote-plus-pot -C {{ build_folder }}
 
 [doc('Update translations that can be auto-generated.
 That are:
@@ -234,7 +230,7 @@ create-tarball *MESON_DIST_ARGS:
     meson dist {{ MESON_DIST_ARGS }} -C {{ build_folder }}
 
 generate-json-flatpak-manifest:
-    yq -o=json build-aux/com.github.flxzt.rnote.Devel.yaml > build-aux/com.github.flxzt.rnote.Devel.json
+    yq -o=json build-aux/io.github.dysnyma.rnoteplus.Devel.yaml > build-aux/io.github.dysnyma.rnoteplus.Devel.json
 
 [doc(
 'Update the Github actions lockfile via `gh` CLI.

@@ -12,7 +12,9 @@ fn compile_icon_winres() -> anyhow::Result<()> {
     use anyhow::Context;
 
     let mut res = winresource::WindowsResource::new();
-    res.set("OriginalFileName", "rnote.exe");
+    res.set("OriginalFileName", "rnote-plus.exe");
+    res.set("ProductName", "Rnote Plus");
+    res.set("FileDescription", "Rnote Plus");
     res.set_icon("./data/icons/rnote.ico");
     res.compile()
         .context("Failed to compile winresource resource")

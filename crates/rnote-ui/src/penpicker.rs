@@ -12,7 +12,7 @@ mod imp {
     use super::*;
 
     #[derive(Default, Debug, CompositeTemplate)]
-    #[template(resource = "/com/github/flxzt/rnote/ui/penpicker.ui")]
+    #[template(resource = "/io/github/dysnyma/rnoteplus/ui/penpicker.ui")]
     pub(crate) struct RnPenPicker {
         #[template_child]
         pub(crate) toolbox: TemplateChild<Box>,

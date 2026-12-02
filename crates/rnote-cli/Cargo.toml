@@ -8,6 +8,10 @@ repository.workspace = true
 rust-version.workspace = true
 version.workspace = true
 
+[[bin]]
+name = "rnote-plus-cli"
+path = "src/main.rs"
+
 [dependencies]
 rnote-compose = { workspace = true, features = ["clap-derive"] }
 rnote-engine = { workspace = true, features = ["cli"] }

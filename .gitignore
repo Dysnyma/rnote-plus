@@ -10,3 +10,6 @@
 *.mo
 .toggletasks.json
 *.flatpak
+/.local-tools/
+.env
+.env.local

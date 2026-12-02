@@ -86,13 +86,16 @@ pub(crate) fn cache_dir() -> anyhow::Result<PathBuf> {
 }
 
 pub(crate) fn app_cache_dir() -> anyhow::Result<PathBuf> {
-    let app_cache_dir = cache_dir()?.join(config::APP_NAME);
+    let mut app_cache_dir = cache_dir()?.join(config::APP_NAME);
+    if config::PROFILE == "devel" {
+        app_cache_dir.push("devel");
+    }
     if !app_cache_dir.exists() {
         debug!(
             "Application cache directory '{}' not yet present, creating..",
             app_cache_dir.display()
         );
-        fs::create_dir(&app_cache_dir)?;
+        fs::create_dir_all(&app_cache_dir)?;
         debug!(
             "Created application cache directory '{}'",
             app_cache_dir.display()
@@ -115,8 +118,25 @@ pub(crate) fn drafts_dir() -> anyhow::Result<PathBuf> {
     Ok(drafts_dir)
 }
 
+#[cfg(windows)]
+fn set_taskbar_app_id() -> anyhow::Result<()> {
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SetCurrentProcessExplicitAppUserModelID(app_id: *const u16) -> i32;
+    }
+    let app_id: Vec<u16> = config::APP_ID.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: the buffer is NUL-terminated and lives for the duration of the call.
+    let result = unsafe { SetCurrentProcessExplicitAppUserModelID(app_id.as_ptr()) };
+    anyhow::ensure!(result >= 0, "setting AppUserModelID failed ({result:#x})");
+    Ok(())
+}
+
 /// depending on the target platform we need to set some env vars on startup
 pub(crate) fn setup_env() -> anyhow::Result<()> {
+    #[cfg(windows)]
+    if let Err(err) = set_taskbar_app_id() {
+        tracing::warn!("{err}");
+    }
     if cfg!(target_os = "windows") {
         let data_dir = data_dir()?;
         let lib_dir = lib_dir()?;

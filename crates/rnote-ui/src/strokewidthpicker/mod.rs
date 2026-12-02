@@ -20,7 +20,7 @@ mod imp {
     use super::*;
 
     #[derive(Debug, CompositeTemplate)]
-    #[template(resource = "/com/github/flxzt/rnote/ui/strokewidthpicker.ui")]
+    #[template(resource = "/io/github/dysnyma/rnoteplus/ui/strokewidthpicker.ui")]
     pub(crate) struct RnStrokeWidthPicker {
         pub(crate) position: Cell<PositionType>,
         pub(crate) stroke_width: Cell<f64>,

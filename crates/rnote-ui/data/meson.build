@@ -35,7 +35,7 @@ message('Configuring settings GSchema file')
 
 gschema_conf = configuration_data()
 gschema_conf.set('APP_ID', app_id)
-gschema_conf.set('APP_IDPATH', app_idpath)
+gschema_conf.set('APP_IDPATH', '/' + app_id.replace('.', '/') + '/')
 gschema_conf.set('APP_NAME', app_name)
 configure_file(
     input: 'app.gschema.xml.in',
@@ -50,7 +50,7 @@ if glib_compile_schemas.found()
     test(
         'validate-gschema',
         glib_compile_schemas,
-        args: ['--dry-run', datadir / 'glib-2.0' / 'schemas'],
+        args: ['--strict', '--dry-run', meson.current_build_dir()],
     )
 endif
 
@@ -93,13 +93,13 @@ endif
 # App-Icon
 if profile == 'devel'
     install_data(
-        'icons/scalable/apps/' + app_name + '-devel.svg',
+        'icons/scalable/apps/rnote-devel.svg',
         install_dir: iconsdir / 'hicolor' / 'scalable' / 'apps',
         rename: app_id + '.svg',
     )
 else
     install_data(
-        'icons/scalable/apps/' + app_name + '.svg',
+        'icons/scalable/apps/rnote.svg',
         install_dir: iconsdir / 'hicolor' / 'scalable' / 'apps',
         rename: app_id + '.svg',
     )
@@ -107,7 +107,7 @@ endif
 
 # Symbolic App-Icon
 install_data(
-    'icons/symbolic/apps/' + app_name + '-symbolic.svg',
+    'icons/symbolic/apps/rnote-symbolic.svg',
     install_dir: iconsdir / 'hicolor' / 'symbolic' / 'apps',
     rename: app_id + '-symbolic.svg',
 )
@@ -118,9 +118,9 @@ install_data(
 # See: https://gitlab.gnome.org/GNOME/nautilus/-/issues/2190
 # The icon is also renamed in order to enable it to be exported to the desktop by Flatpak.
 install_data(
-    'icons/scalable/mimetypes/' + 'application-' + app_name + '.svg',
+    'icons/scalable/mimetypes/application-rnote.svg',
     install_dir: iconsdir / 'hicolor' / 'scalable' / 'mimetypes',
-    rename: app_id + '-application-' + app_name + '.svg',
+    rename: app_id + '-application-rnote.svg',
 )
 
 # MIME-Type
@@ -154,7 +154,7 @@ configure_file(
 
 # Thumbnail
 if build_cli
-    install_data('rnote.thumbnailer', install_dir: datadir / 'thumbnailers')
+    install_data('rnote.thumbnailer', install_dir: datadir / 'thumbnailers', rename: app_name + '.thumbnailer')
 endif
 
 rnote_ui_gresources_icons_files = files(

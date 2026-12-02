@@ -19,7 +19,7 @@
 
   <description>
     <p>
-      Rnote is a vector-based drawing app for sketching, handwritten notes and to annotate documents
+      Rnote Plus is an unofficial fork of Rnote, a vector-based drawing app for sketching, handwritten notes and to annotate documents
       and pictures.
     </p>
     <p>
@@ -79,7 +79,6 @@
   <url type="donation">@APP_DONATE_URL@</url>
   <url type="vcs-browser">@APP_REPO_URL@</url>
   <developer_name translatable="no">@APP_AUTHOR_NAME@</developer_name>
-  <update_contact>f.zwettler@posteo.de</update_contact>
   <content_rating type="oars-1.0" />
 
   <provides>

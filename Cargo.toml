@@ -10,9 +10,9 @@ resolver = "2"
 [workspace.package]
 authors = ["The Rnote Authors"]
 edition = "2024"
-homepage = "https://rnote.flxzt.net"
+homepage = "https://github.com/Dysnyma/rnote-plus#readme"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/flxzt/rnote"
+repository = "https://github.com/Dysnyma/rnote-plus"
 rust-version = "1.89"
 version = "0.15.0"
 

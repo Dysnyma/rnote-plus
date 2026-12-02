@@ -1,5 +1,5 @@
 {
-  "id": "com.github.flxzt.rnote.Devel",
+  "id": "io.github.dysnyma.rnoteplus.Devel",
   "tags": [
     "development"
   ],
@@ -9,7 +9,7 @@
   "sdk-extensions": [
     "org.freedesktop.Sdk.Extension.rust-stable"
   ],
-  "command": "rnote",
+  "command": "rnote-plus",
   "finish-args": [
     "--socket=wayland",
     "--socket=fallback-x11",

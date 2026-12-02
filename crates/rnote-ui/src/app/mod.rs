@@ -28,9 +28,22 @@ mod imp {
     impl Default for RnApp {
         fn default() -> Self {
             let app_settings = gio::SettingsSchemaSource::default().and_then(|schema_source| {
+                #[cfg(windows)]
+                let backend = {
+                    let filename = glib::user_config_dir()
+                        .join(config::APP_NAME)
+                        .join("settings.ini");
+                    Some(gio::keyfile_settings_backend_new(
+                        filename.to_str()?,
+                        "/",
+                        None,
+                    ))
+                };
+                #[cfg(not(windows))]
+                let backend: Option<gio::SettingsBackend> = None;
                 Some(gio::Settings::new_full(
                     &schema_source.lookup(config::APP_ID, true)?,
-                    None::<&gio::SettingsBackend>,
+                    backend.as_ref(),
                     None,
                 ))
             });

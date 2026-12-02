@@ -23,15 +23,9 @@ use tracing::{debug, error, info, warn};
 
 // About Dialog
 pub(crate) fn dialog_about(appwindow: &RnAppWindow) {
-    let app_icon_name = if config::PROFILE == "devel" {
-        config::APP_NAME.to_string() + "-devel"
-    } else {
-        config::APP_NAME.to_string()
-    };
-
     let aboutdialog = adw::AboutDialog::builder()
         .application_name(config::APP_NAME_CAPITALIZED)
-        .application_icon(app_icon_name)
+        .application_icon(config::APP_ID)
         .comments(gettext("Sketch and take handwritten notes"))
         .website(config::APP_WEBSITE)
         .issue_url(config::APP_ISSUES_URL)
