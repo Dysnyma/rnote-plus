@@ -1,8 +1,9 @@
-.csd {
-    margin: -9px;
+window.native-frame.csd {
+    margin: 0;
+    padding: 0;
     box-shadow: none;
     border-radius: 0;
-    border: 1px solid var(--border-color);
+    border: none;
 }
 
 popover {

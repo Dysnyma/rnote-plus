@@ -132,6 +132,14 @@ impl ObjectImpl for RnAppWindow {
 
         #[cfg(target_os = "windows")]
         {
+            // Disable GTK's client-side resize gutters. GDK supplies the
+            // system frame in realize(), including its own resize borders.
+            obj.set_decorated(false);
+            obj.add_css_class("native-frame");
+            for header in [self.main_header.headerbar(), self.sidebar.headerbar()] {
+                header.set_show_start_title_buttons(false);
+                header.set_show_end_title_buttons(false);
+            }
             let css = CssProvider::new();
             css.load_from_string(&include_str!("../../data/style-win.css"));
             let display = gdk::Display::default().unwrap();
@@ -372,7 +380,17 @@ impl ObjectImpl for RnAppWindow {
     }
 }
 
-impl WidgetImpl for RnAppWindow {}
+impl WidgetImpl for RnAppWindow {
+    #[cfg(target_os = "windows")]
+    fn realize(&self) {
+        self.parent_realize();
+        // Adwaita owns the GTK titlebar. Let GDK create the non-client frame
+        // for this surface so Windows itself handles caption hit tests and Snap.
+        if let Some(toplevel) = self.obj().surface().and_downcast::<gdk::Toplevel>() {
+            toplevel.set_decorated(true);
+        }
+    }
+}
 
 impl WindowImpl for RnAppWindow {
     fn close_request(&self) -> glib::Propagation {
