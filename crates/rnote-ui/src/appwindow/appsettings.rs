@@ -417,10 +417,23 @@ impl RnAppWindow {
             let window_height = app_settings.int("window-height");
             let is_maximized = app_settings.boolean("is-maximized");
 
-            if is_maximized {
-                self.maximize();
-            } else {
+            if window_width > 0 && window_height > 0 {
                 self.set_default_size(window_width, window_height);
+            }
+            if is_maximized {
+                #[cfg(target_os = "windows")]
+                self.add_tick_callback(|window, _| {
+                    // Let the first normal layout finish before Windows captures
+                    // the restore rectangle. Request the saved state only once.
+                    glib::idle_add_local_once(glib::clone!(
+                        #[weak]
+                        window,
+                        move || super::windows::maximize_at_startup(&window)
+                    ));
+                    glib::ControlFlow::Break
+                });
+                #[cfg(not(target_os = "windows"))]
+                self.maximize();
             }
 
             // set the color-scheme through the action
@@ -459,9 +472,13 @@ impl RnAppWindow {
         {
             // Appwindow
             app_settings.set_boolean("is-maximized", self.is_maximized())?;
-            if !self.is_maximized() {
-                app_settings.set_int("window-width", self.width())?;
-                app_settings.set_int("window-height", self.height())?;
+            #[cfg(windows)]
+            let (width, height) = super::windows::normal_size(self).unwrap_or(self.default_size());
+            #[cfg(not(windows))]
+            let (width, height) = self.default_size();
+            if width > 0 && height > 0 {
+                app_settings.set_int("window-width", width)?;
+                app_settings.set_int("window-height", height)?;
             }
         }
 

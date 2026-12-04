@@ -2,6 +2,8 @@
 mod actions;
 mod appsettings;
 mod imp;
+#[cfg(windows)]
+mod windows;
 
 // Imports
 use crate::{
