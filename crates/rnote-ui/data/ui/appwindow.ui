@@ -11,6 +11,13 @@
         <setter object="split_view" property="collapsed">true</setter>
       </object>
     </child>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 650sp</condition>
+        <setter object="split_view" property="collapsed">true</setter>
+        <setter object="split_view" property="min-sidebar-width">360</setter>
+      </object>
+    </child>
     <property name="content">
       <object class="AdwTabOverview" id="overview">
         <property name="enable-new-tab">true</property>
@@ -22,7 +29,12 @@
             <property name="sidebar-width-fraction">0.3</property>
             <!-- sidebar -->
             <property name="sidebar">
-              <object class="RnSidebar" id="sidebar">
+              <object class="GtkScrolledWindow">
+                <property name="vscrollbar-policy">never</property>
+                <property name="propagate-natural-width">true</property>
+                <property name="child">
+                  <object class="RnSidebar" id="sidebar" />
+                </property>
               </object>
             </property>
             <!-- main view -->
