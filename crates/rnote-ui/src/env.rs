@@ -148,6 +148,15 @@ pub(crate) fn setup_env() -> anyhow::Result<()> {
                 "GDK_PIXBUF_MODULEDIR",
                 lib_dir.join("gdk-pixbuf-2.0\\2.10.0\\loaders"),
             );
+            // A system-DPI-aware HWND can lose most of its DirectComposition
+            // content on a differently scaled monitor. Set this before GDK
+            // opens the display so the native frame and GPU surface use the
+            // same per-monitor coordinate space.
+            if std::env::var_os("GDK_WIN32_PER_MONITOR_HIDPI").is_none()
+                && std::env::var_os("GDK_WIN32_DISABLE_HIDPI").is_none()
+            {
+                std::env::set_var("GDK_WIN32_PER_MONITOR_HIDPI", "1");
+            }
         }
 
         // The OpenGL renderer has proven to be buggy and can even produce crashes on windows.
