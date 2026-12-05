@@ -6,8 +6,9 @@ use windows_sys::Win32::{
     UI::{
         HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow},
         WindowsAndMessaging::{
-            GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, GetWindowPlacement, SW_MAXIMIZE, ShowWindow,
-            WINDOWPLACEMENT,
+            GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetWindowLongW, GetWindowPlacement,
+            GetWindowRect, SW_MAXIMIZE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
+            ShowWindow, WINDOWPLACEMENT,
         },
     },
 };
@@ -26,11 +27,41 @@ fn with_surface<T>(window: &RnAppWindow, f: impl FnOnce(HWND, &gdk::Surface) -> 
     (!hwnd.is_null()).then(|| f(hwnd, &surface))
 }
 
-pub(super) fn maximize_at_startup(window: &RnAppWindow) {
-    // Native caption actions update GTK through GDK's WM_WINDOWPOSCHANGED.
-    // Use the same path here: a maximized GdkToplevelLayout in GTK 4.24
-    // otherwise continues to constrain the next native restore to the work area.
-    with_surface(window, |hwnd, _| unsafe { ShowWindow(hwnd, SW_MAXIMIZE) });
+pub(super) fn restore_at_startup(window: &RnAppWindow, width: i32, height: i32, maximized: bool) {
+    with_surface(window, |hwnd, surface| {
+        let scale = surface.scale_factor();
+        let mut client = RECT::default();
+        let mut outer = RECT::default();
+        // SAFETY: the mapped window owns this HWND and both output buffers live through the calls.
+        unsafe {
+            if width > 0
+                && height > 0
+                && !window.is_maximized()
+                && !window.is_fullscreen()
+                && GetClientRect(hwnd, &mut client) != 0
+                && GetWindowRect(hwnd, &mut outer) != 0
+            {
+                let dx = width.saturating_mul(scale) - client.right;
+                let dy = height.saturating_mul(scale) - client.bottom;
+                if dx != 0 || dy != 0 {
+                    SetWindowPos(
+                        hwnd,
+                        std::ptr::null_mut(),
+                        0,
+                        0,
+                        (outer.right - outer.left).saturating_add(dx),
+                        (outer.bottom - outer.top).saturating_add(dy),
+                        SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOZORDER,
+                    );
+                }
+            }
+            // Follow the native caption path so a maximized GdkToplevelLayout
+            // does not constrain the next restore to the work area (GTK 4.24).
+            if maximized {
+                ShowWindow(hwnd, SW_MAXIMIZE);
+            }
+        }
+    });
 }
 
 pub(super) fn normal_size(window: &RnAppWindow) -> Option<(i32, i32)> {

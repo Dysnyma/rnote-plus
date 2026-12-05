@@ -420,19 +420,25 @@ impl RnAppWindow {
             if window_width > 0 && window_height > 0 {
                 self.set_default_size(window_width, window_height);
             }
-            if is_maximized {
-                #[cfg(target_os = "windows")]
-                self.add_tick_callback(|window, _| {
-                    // Let the first normal layout finish before Windows captures
-                    // the restore rectangle. Request the saved state only once.
+            #[cfg(windows)]
+            if is_maximized || (window_width > 0 && window_height > 0) {
+                self.add_tick_callback(move |window, _| {
+                    // Apply the saved geometry after GDK knows the mapped HWND's DPI.
                     glib::idle_add_local_once(glib::clone!(
                         #[weak]
                         window,
-                        move || super::windows::maximize_at_startup(&window)
+                        move || super::windows::restore_at_startup(
+                            &window,
+                            window_width,
+                            window_height,
+                            is_maximized,
+                        )
                     ));
                     glib::ControlFlow::Break
                 });
-                #[cfg(not(target_os = "windows"))]
+            }
+            #[cfg(not(windows))]
+            if is_maximized {
                 self.maximize();
             }
 
