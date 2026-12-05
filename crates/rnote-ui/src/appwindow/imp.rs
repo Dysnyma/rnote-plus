@@ -148,6 +148,7 @@ impl ObjectImpl for RnAppWindow {
                 &css,
                 gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
+            super::windows::watch_caption_colors(&obj);
         }
 
         self.setup_input();
@@ -389,6 +390,7 @@ impl WidgetImpl for RnAppWindow {
         if let Some(toplevel) = self.obj().surface().and_downcast::<gdk::Toplevel>() {
             toplevel.set_decorated(true);
         }
+        super::windows::sync_caption_colors(&self.obj());
     }
 }
 
