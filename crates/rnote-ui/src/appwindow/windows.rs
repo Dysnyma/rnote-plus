@@ -1,17 +1,20 @@
 use super::RnAppWindow;
 use adw::prelude::*;
-use gtk4::{gdk, glib, glib::translate::ToGlibPtr};
+use gtk4::{CssProvider, gdk, glib, glib::translate::ToGlibPtr};
 use windows_sys::Win32::{
-    Foundation::{HWND, RECT},
+    Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
     Graphics::Dwm::{
         DWMWA_CAPTION_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_TEXT_COLOR, DwmSetWindowAttribute,
     },
     UI::{
-        HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow},
+        HiDpi::{
+            AdjustWindowRectExForDpi, DPI_AWARENESS_PER_MONITOR_AWARE,
+            GetAwarenessFromDpiAwarenessContext, GetDpiForWindow, GetWindowDpiAwarenessContext,
+        },
         WindowsAndMessaging::{
             GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetWindowLongW, GetWindowPlacement,
             GetWindowRect, SW_MAXIMIZE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
-            ShowWindow, WINDOWPLACEMENT,
+            ShowWindow, USER_DEFAULT_SCREEN_DPI, WINDOWPLACEMENT, WM_DPICHANGED, WM_NCDESTROY,
         },
     },
 };
@@ -21,6 +24,15 @@ unsafe extern "C" {
     fn gdk_win32_surface_get_handle(surface: *mut gdk::ffi::GdkSurface) -> HWND;
 }
 
+type SubclassProc = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM, usize, usize) -> LRESULT;
+
+#[link(name = "comctl32")]
+unsafe extern "system" {
+    fn SetWindowSubclass(hwnd: HWND, proc: SubclassProc, id: usize, data: usize) -> i32;
+    fn RemoveWindowSubclass(hwnd: HWND, proc: SubclassProc, id: usize) -> i32;
+    fn DefSubclassProc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT;
+}
+
 // The callers run on GTK's UI thread and keep the surface alive for the
 // synchronous operation. Never cache an HWND across unrealize/realize.
 fn with_surface<T>(window: &RnAppWindow, f: impl FnOnce(HWND, &gdk::Surface) -> T) -> Option<T> {
@@ -28,6 +40,87 @@ fn with_surface<T>(window: &RnAppWindow, f: impl FnOnce(HWND, &gdk::Surface) -> 
     // SAFETY: this target ships the GDK Win32 backend and owns a live surface.
     let hwnd = unsafe { gdk_win32_surface_get_handle(surface.to_glib_none().0) };
     (!hwnd.is_null()).then(|| f(hwnd, &surface))
+}
+
+#[allow(deprecated)] // Attaching to this style context keeps other windows independent.
+pub(super) fn attach_interface_font(window: &RnAppWindow, provider: &CssProvider) {
+    window
+        .style_context()
+        .add_provider(provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
+}
+
+type FontDpiState = (glib::WeakRef<RnAppWindow>, glib::WeakRef<CssProvider>);
+
+pub(super) fn watch_interface_dpi(window: &RnAppWindow, provider: &CssProvider) {
+    with_surface(window, |hwnd, _| {
+        let state = Box::into_raw(Box::new((window.downgrade(), provider.downgrade())));
+        // SAFETY: GTK owns this HWND on the current thread. This runs once per
+        // surface, and WM_NCDESTROY releases the callback data.
+        unsafe {
+            if SetWindowSubclass(hwnd, handle_interface_dpi, 0, state as usize) == 0 {
+                drop(Box::from_raw(state));
+                tracing::warn!("Could not watch the Windows interface font DPI");
+            }
+        }
+    });
+    sync_interface_font(window, provider);
+}
+
+unsafe extern "system" fn handle_interface_dpi(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    data: usize,
+) -> LRESULT {
+    let state = data as *mut FontDpiState;
+    // SAFETY: comctl32 supplies the state for this subclass on the owning
+    // thread. The idle callback uses its own weak references.
+    unsafe {
+        match msg {
+            WM_DPICHANGED => {
+                let (window, provider) = (*state).clone();
+                glib::idle_add_local_once(move || {
+                    if let (Some(window), Some(provider)) = (window.upgrade(), provider.upgrade()) {
+                        sync_interface_font(&window, &provider);
+                    }
+                });
+            }
+            WM_NCDESTROY => {
+                RemoveWindowSubclass(hwnd, handle_interface_dpi, id);
+                let result = DefSubclassProc(hwnd, msg, wparam, lparam);
+                drop(Box::from_raw(state));
+                return result;
+            }
+            _ => (),
+        }
+        DefSubclassProc(hwnd, msg, wparam, lparam)
+    }
+}
+
+pub(super) fn sync_interface_font(window: &RnAppWindow, provider: &CssProvider) {
+    with_surface(window, |hwnd, surface| {
+        // SAFETY: HWND belongs to the current, live GDK surface.
+        let (awareness, dpi) = unsafe {
+            (
+                GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd)),
+                GetDpiForWindow(hwnd),
+            )
+        };
+        if awareness != DPI_AWARENESS_PER_MONITOR_AWARE || dpi == 0 {
+            provider.load_from_string("");
+            return;
+        }
+        // The Win32 backend currently uses an integer scale for the surface.
+        // Apply just the remaining DPI ratio to the inherited GTK font.
+        let scaled_base_dpi =
+            f64::from(USER_DEFAULT_SCREEN_DPI) * f64::from(surface.scale_factor().max(1));
+        let percent = 100.0 * f64::from(dpi) / scaled_base_dpi;
+        provider.load_from_string(&format!(
+            "window.native-frame {{ font-size: {percent:.4}%; }}"
+        ));
+    });
 }
 
 pub(super) fn watch_caption_colors(window: &RnAppWindow) {

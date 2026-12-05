@@ -4,13 +4,13 @@
 
 测试基线为第一阶段的 Rnote Plus 0.15.0，工具链为 GTK/GDK 4.24.2、Libadwaita 1.10.0、Rust GNU 1.100.1。主窗口继续使用 AdwApplicationWindow。Windows 在绘图工具栏上方提供系统标题栏，左右侧栏的 AdwHeaderBar 均隐藏重复的系统按钮。其他平台沿用 Adwaita 装饰。
 
-在父类 realize 创建 surface 后，为当前 GdkToplevel 启用系统装饰；GTK 客户区关闭自绘装饰，避免 GTK 的 12 像素 resize gutter 与系统缩放边框叠加。每个新 surface 均走这一生命周期。窗口消息、工作区最大化范围、系统菜单、全屏切换和窗口销毁交由 GTK/GDK 与 Windows 处理。没有子类化 HWND、修改 DLL 或重写 WM_SIZE、WM_GETMINMAXINFO、WM_NCCALCSIZE。
+在父类 realize 创建 surface 后，为当前 GdkToplevel 启用系统装饰；GTK 客户区关闭自绘装饰，避免 GTK 的 12 像素 resize gutter 与系统缩放边框叠加。每个新 surface 均走这一生命周期。工作区最大化范围、系统菜单、全屏切换和窗口销毁交由 GTK/GDK 与 Windows 处理。界面字体同步监听 WM_DPICHANGED，所有消息仍交给原来的窗口处理程序。
 
 原 Windows 样式来自上游提交 `0a4274b9`。该提交说明启用 DirectComposition 是为避免笔迹显示为粉色块，负边距用于补偿自绘阴影。本次保留 Vulkan 和 DirectComposition。对照实验仅调整 CSS，重置边距、填充及边框后，负最小尺寸警告消失，最大化按钮区域仍返回 HTCLIENT。
 
 在 650sp 以下，折叠侧栏的最小宽度从 500 降到 360。侧栏整体使用支持横向滚动的视口，侧栏内的文件和设置列表仍各自处理纵向滚动。对照实验中，仅调整断点或加宽窗口仍会在状态转换时按 38 或 97 像素测量最小宽度为 326 的视图。给整个侧栏加视口后，同一测试序列中该警告消失。
 
-GDK 4.24.2 会把已请求最大化的 GdkToplevelLayout 的尺寸下限设为显示器工作区。调用 GTK maximize 后再用系统标题栏还原，可以出现 Windows 已报告普通状态、客户区却仍占满工作区的情况。Windows 版本在首次普通布局后只发出一次原生最大化请求，与系统标题栏走同一条状态通知路径。关闭时由窗口的普通还原矩形扣除当前 DPI 下的系统边框并换算为 GTK 尺寸。首次运行沿用模板尺寸。没有长期持有 HWND 或安装窗口消息钩子。
+GDK 4.24.2 会把已请求最大化的 GdkToplevelLayout 的尺寸下限设为显示器工作区。调用 GTK maximize 后再用系统标题栏还原，可以出现 Windows 已报告普通状态、客户区却仍占满工作区的情况。Windows 版本在首次普通布局后只发出一次原生最大化请求，与系统标题栏走同一条状态通知路径。关闭时由窗口的普通还原矩形扣除当前 DPI 下的系统边框并换算为 GTK 尺寸。首次运行沿用模板尺寸。尺寸恢复调用只在 GTK 主线程临时读取当前 HWND。
 
 ## 上游线索
 
@@ -59,6 +59,10 @@ GDK 4.24.2 会把已请求最大化的 GdkToplevelLayout 的尺寸下限设为�
 系统标题栏使用 Adwaita 工具栏的背景和文字颜色，并跟随浅色、深色及窗口焦点状态。Windows 11 的 DWM 接口只更新颜色，系统标题栏继续提供原生窗口按钮。高对比度模式使用 Windows 自身的标题栏配色。[Microsoft DWM 窗口属性](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute)
 
 笔记本内屏上取样验证，浅色标题栏为 `#ffffff`，深色为 `#2e2e32`，和对应的 Adwaita 工具栏色值一致。用 Libadwaita 的调试设置模拟高对比度时，DWM 恢复系统配色。配色版保有 HTMAXBUTTON 命中，后台 20 轮最大化和还原测试通过。该版本的 Snap 交互未重复前台验证。
+
+### 界面字体与分数缩放
+
+在这台笔记本的 175% 内屏上，截图中的同一行「New Document」可见字形高度为原版 16 像素、修复前 Plus 9 像素、修复后 Plus 16 像素。调整补足 Windows 有效 DPI 和 GDK 整数 surface 缩放之间的差值，仅作用于窗口界面字体。收到 WM_DPICHANGED 后，等 GDK 处理完窗口消息再更新字号。最终内屏测试中，系统最大化按钮仍返回 HTMAXBUTTON，20 轮最大化和还原全部通过。
 
 ## 复测命令
 

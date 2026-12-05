@@ -42,6 +42,9 @@ pub(crate) struct RnAppWindow {
     pub(crate) save_in_progress_toast: RefCell<Option<adw::Toast>>,
     pub(crate) close_in_progress: Cell<bool>,
 
+    #[cfg(windows)]
+    interface_font: CssProvider,
+
     #[template_child]
     pub(crate) overview: TemplateChild<adw::TabOverview>,
     #[template_child]
@@ -83,6 +86,9 @@ impl Default for RnAppWindow {
             save_in_progress: Cell::new(false),
             save_in_progress_toast: RefCell::new(None),
             close_in_progress: Cell::new(false),
+
+            #[cfg(windows)]
+            interface_font: CssProvider::new(),
 
             overview: TemplateChild::<adw::TabOverview>::default(),
             main_header: TemplateChild::<RnMainHeader>::default(),
@@ -149,6 +155,7 @@ impl ObjectImpl for RnAppWindow {
                 gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
             super::windows::watch_caption_colors(&obj);
+            super::windows::attach_interface_font(&obj, &self.interface_font);
         }
 
         self.setup_input();
@@ -389,8 +396,15 @@ impl WidgetImpl for RnAppWindow {
         // for this surface so Windows itself handles caption hit tests and Snap.
         if let Some(toplevel) = self.obj().surface().and_downcast::<gdk::Toplevel>() {
             toplevel.set_decorated(true);
+            super::windows::watch_interface_dpi(&self.obj(), &self.interface_font);
         }
         super::windows::sync_caption_colors(&self.obj());
+    }
+
+    #[cfg(windows)]
+    fn map(&self) {
+        self.parent_map();
+        super::windows::sync_interface_font(&self.obj(), &self.interface_font);
     }
 }
 
