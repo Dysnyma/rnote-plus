@@ -282,7 +282,7 @@
                 <child>
                   <object class="GtkShortcutsShortcut">
                     <property name="title" translatable="yes">Redo</property>
-                    <property name="accelerator">&lt;ctrl&gt;&lt;shift&gt;z</property>
+                    <property name="accelerator">&lt;ctrl&gt;&lt;shift&gt;z &lt;ctrl&gt;y</property>
                   </object>
                 </child>
               </object>
