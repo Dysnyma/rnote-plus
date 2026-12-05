@@ -13,7 +13,6 @@
 #define app_id = @APP_ID@
 #define meson_source_root = @MESON_SOURCE_ROOT@
 #define meson_build_root = @MESON_BUILD_ROOT@
-#define build_environment_path = @BUILD_ENVIRONMENT_PATH@
 
 [Setup]
 ; NOTE: The value of AppId uniquely identifies this application. Do not use the same AppId value in installers for other applications.
@@ -55,42 +54,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 #endif
 
 [Files]
-; DLLs
-; First, the required dlls must be copied into <meson_build_root>/dlls/. Check the windows build instructions for a command to do that.
-Source: "{#meson_build_root}\dlls\*.dll"; DestDir: "{app}\bin"; Flags: ignoreversion
-
-; gdk-pixbuf loaders
-Source: "{#build_environment_path}\lib\gdk-pixbuf-2.0\*"; DestDir: "{app}\lib\gdk-pixbuf-2.0"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Settings GSchema
-Source: "{#meson_build_root}\gschemas\gschemas.compiled"; DestDir: "{app}\share\glib-2.0\schemas"; Flags: ignoreversion recursesubdirs createallsubdirs
-; win32 session dbus
-Source: "{#build_environment_path}\bin\gdbus.exe"; DestDir: "{app}\bin\"; Flags: ignoreversion
-; Icons
-Source: "{#build_environment_path}\share\icons\hicolor\*"; DestDir: "{app}\share\icons\hicolor"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#build_environment_path}\share\icons\Adwaita\*"; DestDir: "{app}\share\icons\Adwaita"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#meson_source_root}\crates\rnote-ui\data\icons\rnote.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#meson_source_root}\crates\rnote-ui\data\icons\rnote-symbolic.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#meson_source_root}\crates\rnote-ui\data\icons\application-rnote.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#meson_source_root}\crates\rnote-ui\data\icons\scalable\apps\rnote.svg"; DestName: "{#app_id}.svg"; DestDir: "{app}\share\icons\hicolor\scalable\apps"; Flags: ignoreversion
-; Locale
-Source: "{#meson_build_root}\locale\*"; DestDir: "{app}\share\locale"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Private fonts used by the Windows fontconfig backend
-Source: "{#build_environment_path}\etc\fonts\*"; DestDir: "{app}\etc\fonts"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#meson_source_root}\build-aux\rnote-plus-fonts.conf"; DestDir: "{app}\etc\fonts\conf.d"; DestName: "00-rnote-plus.conf"; Flags: ignoreversion
-Source: "{#meson_source_root}\crates\rnote-engine\data\fonts\*.ttf"; DestDir: "{app}\share\fonts\{#app_name}"; Flags: ignoreversion
-Source: "{#meson_source_root}\crates\rnote-engine\data\fonts\LICENSES.md"; DestDir: "{app}\share\fonts\{#app_name}"; Flags: ignoreversion
-; Data that is installed to pkg-data-dir
-Source: "{#meson_source_root}\crates\rnote-engine\data\sounds\brush\*"; DestDir: "{app}\share\{#app_name}\sounds"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#meson_source_root}\crates\rnote-engine\data\sounds\marker\*"; DestDir: "{app}\share\{#app_name}\sounds"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#meson_source_root}\crates\rnote-engine\data\sounds\originals\*"; DestDir: "{app}\share\{#app_name}\sounds"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#meson_source_root}\crates\rnote-engine\data\sounds\typewriter\*"; DestDir: "{app}\share\{#app_name}\sounds"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#meson_source_root}\crates\rnote-engine\data\sounds\LICENSES.md"; DestDir: "{app}\share\{#app_name}\"; Flags: ignoreversion
-
-; Binary
-Source: "{#meson_build_root}\{#MyAppExeName}"; DestDir: "{app}\bin\"; Flags: ignoreversion
-#if Defined(MyAppCliExeName)
-    Source: "{#meson_build_root}\{#MyAppCliExeName}"; DestDir: "{app}\bin\"; Flags: ignoreversion
-#endif
+Source: "{#meson_build_root}\win-runtime\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}"; Flags: uninsdeletekeyifempty; Tasks: openwith

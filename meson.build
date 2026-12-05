@@ -74,7 +74,6 @@ appstreamcli = find_program('appstreamcli', required: false)
 find_program('fc-cache', required: false)
 find_program('update-mime-database', required: false)
 cargo_build_script = find_program('build-aux/cargo_build.py', required: true)
-inno_build_script = find_program('build-aux/inno_build.py', required: true)
 
 cargo_env = ['CARGO_HOME=' + meson.project_build_root() / 'cargo-home']
 cargo_manifest_path = meson.project_source_root() / 'Cargo.toml'
@@ -228,76 +227,6 @@ if build_ui == true
         update_mime_database: true,
     )
 
-    # Windows installer
-    message('Configuring Inno-Setup installer script file')
-
-    installer_output = win_installer_name + '.exe'
-
-    inno_script_conf = configuration_data()
-    inno_script_conf.set_quoted('MESON_SOURCE_ROOT', meson.project_source_root())
-    inno_script_conf.set_quoted('MESON_BUILD_ROOT', meson.project_build_root())
-    inno_script_conf.set_quoted(
-        'BUILD_ENVIRONMENT_PATH',
-        win_build_environment_path,
-    )
-    inno_script_conf.set_quoted('APP_NAME', app_name)
-    inno_script_conf.set_quoted('APP_NAME_CAPITALIZED', desktop_file_name_entry)
-    inno_script_conf.set_quoted('APP_ID', app_id)
-    inno_script_conf.set_quoted('APP_VERSION', version)
-    inno_script_conf.set_quoted('APP_VERSION_SUFFIX', version_suffix)
-    inno_script_conf.set_quoted('APP_AUTHOR_NAME', app_author_name)
-    inno_script_conf.set_quoted('APP_AUTHORS', app_authors)
-    inno_script_conf.set_quoted('APP_WEBSITE', app_website)
-    inno_script_conf.set_quoted('APP_REPO_URL', app_repo_url)
-    inno_script_conf.set_quoted('APP_ISSUES_URL', app_issues_url)
-    inno_script_conf.set_quoted('APP_SUPPORT_URL', app_support_url)
-    inno_script_conf.set_quoted('APP_DONATE_URL', app_donate_url)
-    inno_script_conf.set_quoted('UI_OUTPUT', ui_output)
-    inno_script_conf.set_quoted('INSTALLER_NAME', win_installer_name)
-
-    inno_script = configure_file(
-        input: 'build-aux/rnote_inno.iss.in',
-        output: 'rnote_inno.iss',
-        configuration: inno_script_conf,
-    )
-
-    if build_cli and host_machine.system() == 'windows'
-        define_cli_output = '/DMyAppCliExeName=' + cli_name + '.exe'
-    else
-        define_cli_output = ''
-    endif
-
-    if host_machine.system() == 'windows'
-        # the inno_build_script build script will
-        # package the cli if its name is provided
-        # so only give the name if the cli is
-        # actually built
-        if build_cli
-            package_cli_name = cli_name
-        else
-            package_cli_name = ''
-        endif
-        # build installer
-        custom_target(
-            'build-installer',
-            input: inno_script,
-            output: installer_output,
-            command: [
-                inno_build_script,
-                meson.project_source_root(),
-                meson.project_build_root(),
-                win_build_environment_path,
-                app_name,
-                app_name_capitalized,
-                app_id,
-                ui_output,
-                meson.project_build_root() / '@INPUT@',
-                package_cli_name,
-            ],
-            build_by_default: false,
-            depends: app_cargo_build,
-        )
-    endif
 endif
 
 # build/install the cli
@@ -354,7 +283,7 @@ if build_cli == true
     )
 
     # cli cargo build
-    custom_target(
+    cli_cargo_build = custom_target(
         'cli-cargo-build',
         build_by_default: true,
         input: cli_sources,
@@ -373,4 +302,96 @@ if build_cli == true
             meson.project_build_root() / '@OUTPUT@',
         ],
     )
+endif
+
+
+if build_ui and host_machine.system() == 'windows'
+    add_languages('c', native: false)
+    windows = import('windows')
+    python = import('python').find_installation('python3')
+    package_script = files('build-aux/windows/package.py')
+    app_icon = files('crates/rnote-ui/data/icons/rnote.ico')
+
+    installer_output = win_installer_name + '.exe'
+    inno_script_conf = configuration_data()
+    inno_script_conf.set_quoted('MESON_SOURCE_ROOT', meson.project_source_root())
+    inno_script_conf.set_quoted('MESON_BUILD_ROOT', meson.project_build_root())
+    inno_script_conf.set_quoted('APP_NAME', app_name)
+    inno_script_conf.set_quoted('APP_NAME_CAPITALIZED', desktop_file_name_entry)
+    inno_script_conf.set_quoted('APP_ID', app_id)
+    inno_script_conf.set_quoted('APP_VERSION', version)
+    inno_script_conf.set_quoted('APP_WEBSITE', app_website)
+    inno_script_conf.set_quoted('UI_OUTPUT', ui_output)
+    inno_script_conf.set_quoted('INSTALLER_NAME', win_installer_name)
+    inno_script = configure_file(
+        input: 'build-aux/rnote_inno.iss.in',
+        output: 'rnote_inno.iss',
+        configuration: inno_script_conf,
+    )
+
+    cli_artifact = '-'
+    installer_cli = []
+    if build_cli
+        cli_artifact = cli_cargo_build
+        installer_cli = ['/DMyAppCliExeName=' + cli_output]
+    endif
+    catalogs = []
+    if find_program('msgfmt', required: false).found()
+        catalogs = ui_gettext[0]
+    endif
+    win_runtime = custom_target(
+        'stage-win-runtime',
+        input: catalogs,
+        output: 'win-runtime.stamp',
+        build_by_default: false,
+        command: [
+            python, package_script, 'stage', '@OUTPUT@', meson.project_source_root(),
+            win_build_environment_path, app_name, app_cargo_build, app_gschema,
+            cli_artifact, '@INPUT@',
+        ],
+        depend_files: [
+            app_icon, fonts_files, sounds_files,
+            files(
+                'build-aux/rnote-plus-fonts.conf',
+                'crates/rnote-ui/data/icons/rnote-symbolic.ico',
+                'crates/rnote-ui/data/icons/application-rnote.ico',
+                'crates/rnote-ui/data/icons/scalable/apps/rnote.svg',
+                'crates/rnote-engine/data/fonts/LICENSES.md',
+                'crates/rnote-engine/data/sounds/LICENSES.md',
+            ),
+        ],
+    )
+
+    installer = custom_target(
+        'build-installer',
+        input: inno_script,
+        output: installer_output,
+        build_by_default: false,
+        command: [python, package_script, 'installer', '@INPUT@', installer_cli],
+        depends: win_runtime,
+        depend_files: [app_icon, files('LICENSE')],
+    )
+
+    launcher_icon = windows.compile_resources(
+        'build-aux/windows/portable_launcher.rc',
+        include_directories: include_directories('crates/rnote-ui/data/icons'),
+        depend_files: app_icon,
+    )
+    portable_launcher = executable(
+        'rnote-plus-portable-launcher',
+        ['build-aux/windows/portable_launcher.c', launcher_icon],
+        win_subsystem: 'windows',
+        link_args: ['-municode', '-static-libgcc'],
+        build_by_default: false,
+    )
+    portable = custom_target(
+        'build-portable',
+        output: app_name + '-win-portable-x64.zip',
+        build_by_default: false,
+        command: [
+            python, package_script, 'portable', '@OUTPUT@', win_runtime,
+            portable_launcher, files('LICENSE', 'build-aux/windows/portable_readme.txt'),
+        ],
+    )
+    alias_target('build-windows-packages', installer, portable)
 endif

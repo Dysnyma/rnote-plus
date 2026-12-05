@@ -1,6 +1,6 @@
 ---
 
-name: Build Windows Installer
+name: Build Windows Packages
 
 "on":
   release:
@@ -67,11 +67,8 @@ jobs:
       - name: Setup
         run: just ci=true setup-win-installer '${{ steps.set_installer_name.outputs.name }}'
 
-      - name: Build
-        run: just ci=true build
-
-      - name: Build installer
-        run: just ci=true build-win-installer
+      - name: Build installer and portable ZIP
+        run: just ci=true build-win-packages
 
       - name: Upload installer (workflow artifact)
         uses: actions/upload-artifact@v7.0.2
@@ -80,9 +77,17 @@ jobs:
           path: _mesonbuild/${{ steps.set_installer_name.outputs.name }}.exe
           if-no-files-found: error
 
-      - name: Upload installer (release asset)
+      - name: Upload portable ZIP (workflow artifact)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: rnote-plus-win-portable-artifact
+          path: _mesonbuild/rnote-plus-win-portable-x64.zip
+          if-no-files-found: error
+
+      - name: Upload Windows packages (release assets)
         if: ${{ github.event_name == 'release' }}
         shell: powershell
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload ${{ github.ref_name }} _mesonbuild/${{ steps.set_installer_name.outputs.name }}.exe
+          INSTALLER_NAME: ${{ steps.set_installer_name.outputs.name }}
+        run: gh release upload "$env:GITHUB_REF_NAME" "_mesonbuild/$env:INSTALLER_NAME.exe" "_mesonbuild/rnote-plus-win-portable-x64.zip"

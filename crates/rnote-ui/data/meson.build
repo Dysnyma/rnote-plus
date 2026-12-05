@@ -37,7 +37,7 @@ gschema_conf = configuration_data()
 gschema_conf.set('APP_ID', app_id)
 gschema_conf.set('APP_IDPATH', '/' + app_id.replace('.', '/') + '/')
 gschema_conf.set('APP_NAME', app_name)
-configure_file(
+app_gschema = configure_file(
     input: 'app.gschema.xml.in',
     output: app_id + '.gschema.xml',
     configuration: gschema_conf,

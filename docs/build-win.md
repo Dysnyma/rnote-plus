@@ -51,14 +51,18 @@ meson install -C _mesonbuild
 
 `meson install` 将程序、翻译、图标、声音和 Schema 放入该前缀。直接从构建目录双击 EXE 时，所需 DLL 与资源可能不在搜索路径上。调试构建可在 Meson setup 时使用 `-Dprofile=devel`。Meson 会将生成的 `config.rs` 写入源码目录，同一检出应依次构建不同 profile。
 
-## 生成安装包
+## 同时生成安装包与便携版
 
 ```bash
-meson compile -C _mesonbuild rnote-plus-gmo
-meson compile -C _mesonbuild build-installer
+# 在已有的构建目录中首次使用新增目标时，先刷新 Meson 配置
+meson setup --reconfigure _mesonbuild
+meson compile -C _mesonbuild build-windows-packages
 ```
 
-默认产物为 `_mesonbuild/rnote-plus-win-installer.exe`。运行安装包后可在开始菜单打开 Rnote Plus。安装器默认不注册文件关联。勾选 “List Rnote Plus in Open with for .rnote files” 后，Windows 使用独立 ProgID 登记候选打开方式。要更改默认文档处理程序，由用户在 Windows 中选择。
+也可以运行 `just build-win-packages`。只构建一种包时，分别使用 Meson 的 `build-installer` 或 `build-portable` 目标。两个包使用同一组程序、DLL、Schema 和资源。单独构建便携 ZIP 无需 Inno Setup。
+
+- **安装包** `_mesonbuild/rnote-plus-win-installer.exe`。安装后从开始菜单打开。安装器默认不注册文件关联。勾选 “List Rnote Plus in Open with for .rnote files” 后，Windows 使用独立 ProgID 登记候选打开方式。
+- **便携版** `_mesonbuild/rnote-plus-win-portable-x64.zip`。完整解压到可写目录后，双击 `Rnote Plus Portable.exe`。设置、缓存和恢复草稿保存在同目录的 `data` 下。移动时请先关闭程序，再复制整个文件夹。保存在其他路径的文档需要自行带走。
 
 ## Windows 文件位置
 

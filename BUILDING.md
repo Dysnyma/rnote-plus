@@ -282,6 +282,8 @@ meson compile <custom target> -C _mesonbuild
 | cli-cargo-doc | Generate docs for the cli package (also checks documentation formatting) |
 | cli-cargo-build | Build the cli |
 | build-installer | Build the installer (only functional on windows-msys2 and when the ui option is enabled) |
+| build-portable | Build the portable Windows x64 ZIP (Windows MSYS2 with the UI enabled) |
+| build-windows-packages | Build both Windows x64 packages with the same runtime files |
 
 # Debugging
 

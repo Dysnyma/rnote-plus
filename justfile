@@ -164,9 +164,14 @@ build-flatpak-bundle:
         io.github.dysnyma.rnoteplus.Devel \
         --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 
-build-win-installer: build
-    meson compile rnote-plus-gmo -C {{ build_folder }}
+build-win-installer:
     meson compile build-installer -C {{ build_folder }}
+
+build-win-portable:
+    meson compile build-portable -C {{ build_folder }}
+
+build-win-packages:
+    meson compile build-windows-packages -C {{ build_folder }}
 
 install:
     meson install -C {{ build_folder }}
