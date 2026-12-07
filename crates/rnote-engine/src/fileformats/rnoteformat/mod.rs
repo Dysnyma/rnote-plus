@@ -160,9 +160,14 @@ impl FileFormatLoader for RnoteFile {
 
 impl FileFormatSaver for RnoteFile {
     fn save_as_bytes(&self, _file_name: &str) -> anyhow::Result<Vec<u8>> {
+        // Rnote 0.14 accepts newer wrapper versions but silently defaults missing
+        // legacy transforms to the identity. Write the supported legacy layout so
+        // opening and saving in that release preserves page and stroke positions.
+        let legacy = RnoteFileMaj0Min13::try_from(self)
+            .context("converting Rnote transforms to the 0.14 file format failed")?;
         let wrapper = RnotefileWrapper {
-            version: semver::Version::parse(Self::SEMVER).unwrap(),
-            data: ijson::to_value(self).context("converting RnoteFile to JSON value failed.")?,
+            version: semver::Version::new(0, 14, 2),
+            data: ijson::to_value(&legacy).context("converting RnoteFile to JSON value failed.")?,
         };
         let compressed = compress_to_gzip(
             &serde_json::to_vec(&wrapper).context("Serializing RnoteFileWrapper failed.")?,
@@ -170,5 +175,97 @@ impl FileFormatSaver for RnoteFile {
         .context("compressing bytes failed.")?;
 
         Ok(compressed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Engine;
+    use crate::engine::EngineSnapshot;
+    use futures::executor::block_on;
+    use p2d::math::Vector2;
+
+    const LEGACY: &[u8] = include_bytes!("../../../../../misc/file-tests/v0-14-2-test.rnote");
+    const MODERN: &[u8] = include_bytes!("../../../../../misc/file-tests/v0-15-0-test.rnote");
+
+    // The 0.14 rectangle ignores the 0.15 field and defaults the missing transform.
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct LegacyImageRectangle {
+        transform: LegacyImageTransform,
+    }
+
+    #[derive(Deserialize)]
+    struct LegacyImageTransform {
+        affine: [f64; 9],
+    }
+
+    impl Default for LegacyImageTransform {
+        fn default() -> Self {
+            Self {
+                affine: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            }
+        }
+    }
+
+    fn offsets_seen_by_legacy_reader(data: &ijson::IValue) -> Vec<[f64; 2]> {
+        data["engine_snapshot"]["stroke_components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|slot| slot["value"].as_object()?.get("vectorimage"))
+            .map(|image| {
+                let rectangle =
+                    ijson::from_value::<LegacyImageRectangle>(&image["rectangle"]).unwrap();
+                [rectangle.transform.affine[6], rectangle.transform.affine[7]]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn modern_file_saves_with_legacy_stroke_positions() {
+        let modern = RnoteFile::load_from_bytes(MODERN).unwrap();
+        let saved = modern.save_as_bytes("compatibility.rnote").unwrap();
+        let wrapper = |bytes| {
+            serde_json::from_slice::<RnotefileWrapper>(&decompress_from_gzip(bytes).unwrap())
+                .unwrap()
+        };
+        let saved_wrapper = wrapper(&saved);
+        let legacy_wrapper = wrapper(LEGACY);
+        assert_eq!(saved_wrapper.version, legacy_wrapper.version);
+        assert_eq!(
+            offsets_seen_by_legacy_reader(&wrapper(MODERN).data),
+            [[0.0, 0.0], [0.0, 0.0]]
+        );
+        assert_eq!(
+            offsets_seen_by_legacy_reader(&saved_wrapper.data),
+            [[675.784, 126.509], [567.789, 1044.93]]
+        );
+
+        // The fixtures have matching strokes, including two positioned SVGs, a bitmap and text.
+        // Their saved viewports may differ.
+        let strokes = |data: ijson::IValue| data["engine_snapshot"]["stroke_components"].clone();
+        assert!(strokes(saved_wrapper.data) == strokes(legacy_wrapper.data));
+        let reopened = RnoteFile::load_from_bytes(&saved).unwrap();
+        assert!(reopened.engine_snapshot == modern.engine_snapshot);
+    }
+
+    #[test]
+    fn viewport_and_dpi_changes_preserve_saved_strokes() {
+        let snapshot = block_on(EngineSnapshot::load_from_rnote_bytes(MODERN.to_vec())).unwrap();
+        let mut engine = Engine::default();
+        let _ = engine.load_snapshot(snapshot);
+        let stroke_positions = ijson::to_value(&engine.take_snapshot().stroke_components).unwrap();
+
+        for (scale, size) in [(1.0, [1920.0, 1080.0]), (2.0, [1280.0, 720.0])] {
+            let _ = engine.camera.set_size(Vector2::from_array(size));
+            let _ = engine.set_scale_factor(scale);
+            let bytes = block_on(engine.save_as_rnote_bytes("dpi.rnote".to_owned()))
+                .unwrap()
+                .unwrap();
+            let reopened = block_on(EngineSnapshot::load_from_rnote_bytes(bytes)).unwrap();
+            assert!(ijson::to_value(&reopened.stroke_components).unwrap() == stroke_positions);
+        }
     }
 }
