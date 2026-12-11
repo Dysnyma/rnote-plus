@@ -1,5 +1,7 @@
 # Windows 主窗口与验收记录
 
+2026-12-11 补充了点击工具栏后最大化窗口缩小问题的复现、修复及复测结果，详见 [工具栏布局尺寸核查](windows-toolbar-size.md)。
+
 ## 设计
 
 测试基线为第一阶段的 Rnote Plus 0.15.0，工具链为 GTK/GDK 4.24.2、Libadwaita 1.10.0、Rust GNU 1.100.1。主窗口继续使用 AdwApplicationWindow。Windows 在绘图工具栏上方提供系统标题栏，左右侧栏的 AdwHeaderBar 均隐藏重复的系统按钮。其他平台沿用 Adwaita 装饰。
