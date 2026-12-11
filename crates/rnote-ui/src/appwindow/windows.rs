@@ -13,11 +13,39 @@ use windows_sys::Win32::{
         },
         WindowsAndMessaging::{
             GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetWindowLongW, GetWindowPlacement,
-            GetWindowRect, SW_MAXIMIZE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
-            ShowWindow, USER_DEFAULT_SCREEN_DPI, WINDOWPLACEMENT, WM_DPICHANGED, WM_NCDESTROY,
+            GetWindowRect, IsIconic, IsZoomed, SC_MAXIMIZE, SWP_NOACTIVATE, SWP_NOMOVE,
+            SWP_NOZORDER, SendMessageW, SetWindowPos, USER_DEFAULT_SCREEN_DPI, WINDOWPLACEMENT,
+            WINDOWPOS, WM_ACTIVATE, WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
+            WM_GETMINMAXINFO, WM_MOVE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SHOWWINDOW, WM_SIZE,
+            WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING,
         },
     },
 };
+
+/// Temporary window-geometry diagnostics, enabled only when `RNPLUS_WINDOW_DIAG` is set.
+///
+/// Writes to `%TEMP%\rnote-plus-window-diag.log`. Remove together with the
+/// call sites once the reported window-shrink bug is understood.
+pub(crate) fn diag_log(line: &str) {
+    use std::io::Write;
+
+    if !diag_enabled() {
+        return;
+    }
+    let path = std::env::temp_dir().join("rnote-plus-window-diag.log");
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "{:?} {line}", std::time::SystemTime::now());
+    }
+}
+
+fn diag_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("RNPLUS_WINDOW_DIAG").is_some())
+}
 
 #[link(name = "gtk-4")]
 unsafe extern "C" {
@@ -66,6 +94,75 @@ pub(super) fn watch_interface_dpi(window: &RnAppWindow, provider: &CssProvider) 
     sync_interface_font(window, provider);
 }
 
+pub(super) fn preserve_maximized_size(toplevel: &gdk::Toplevel) {
+    // GTK's handler measures the normal default size. GDK Win32 can apply that
+    // measurement to a natively maximized HWND when a toolbar queues a resize.
+    // Supply the current client size after GTK's measurement, without changing
+    // the layout's minimum size or the normal window's restore placement.
+    toplevel.connect_compute_size(|toplevel, size| {
+        let surface = toplevel.dynamic_cast_ref::<gdk::Surface>().unwrap();
+        let mut client = RECT::default();
+        // SAFETY: compute-size runs on the UI thread for this live surface.
+        let hwnd = unsafe { gdk_win32_surface_get_handle(surface.to_glib_none().0) };
+        if !hwnd.is_null()
+            && unsafe { IsZoomed(hwnd) != 0 && IsIconic(hwnd) == 0 }
+            && unsafe { GetClientRect(hwnd, &mut client) != 0 }
+            && client.right > 0
+            && client.bottom > 0
+        {
+            let scale = surface.scale_factor().max(1);
+            size.set_size(client.right / scale, client.bottom / scale);
+        }
+    });
+}
+
+/// Logs the window messages that can change geometry or the maximized state.
+unsafe fn log_window_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) {
+    if !diag_enabled() {
+        return;
+    }
+    let zoomed = unsafe { IsZoomed(hwnd) };
+    match msg {
+        WM_WINDOWPOSCHANGING | WM_WINDOWPOSCHANGED => {
+            let pos = unsafe { &*(lparam as *const WINDOWPOS) };
+            diag_log(&format!(
+                "msg=WINDOWPOS{} x={} y={} cx={} cy={} flags=0x{:08x} zoomed={zoomed}",
+                if msg == WM_WINDOWPOSCHANGING {
+                    "CHANGING"
+                } else {
+                    "CHANGED"
+                },
+                pos.x,
+                pos.y,
+                pos.cx,
+                pos.cy,
+                pos.flags
+            ));
+        }
+        WM_SIZE => diag_log(&format!(
+            "msg=WM_SIZE w={} h={} zoomed={zoomed}",
+            (lparam as u32) & 0xffff,
+            ((lparam as u32) >> 16) & 0xffff
+        )),
+        WM_MOVE => diag_log(&format!("msg=WM_MOVE zoomed={zoomed}")),
+        WM_SYSCOMMAND => diag_log(&format!(
+            "msg=WM_SYSCOMMAND cmd=0x{:04x} zoomed={zoomed}",
+            wparam & 0xfff0
+        )),
+        WM_NCLBUTTONDOWN => diag_log(&format!(
+            "msg=WM_NCLBUTTONDOWN hit=0x{:x} zoomed={zoomed}",
+            wparam
+        )),
+        WM_ENTERSIZEMOVE => diag_log("msg=WM_ENTERSIZEMOVE"),
+        WM_EXITSIZEMOVE => diag_log(&format!("msg=WM_EXITSIZEMOVE zoomed={zoomed}")),
+        WM_DPICHANGED => diag_log(&format!("msg=WM_DPICHANGED zoomed={zoomed}")),
+        WM_ACTIVATE => diag_log(&format!("msg=WM_ACTIVATE wparam={wparam}")),
+        WM_SHOWWINDOW => diag_log(&format!("msg=WM_SHOWWINDOW wparam={wparam}")),
+        WM_GETMINMAXINFO => diag_log("msg=WM_GETMINMAXINFO"),
+        _ => (),
+    }
+}
+
 unsafe extern "system" fn handle_interface_dpi(
     hwnd: HWND,
     msg: u32,
@@ -78,6 +175,7 @@ unsafe extern "system" fn handle_interface_dpi(
     // SAFETY: comctl32 supplies the state for this subclass on the owning
     // thread. The idle callback uses its own weak references.
     unsafe {
+        log_window_message(hwnd, msg, wparam, lparam);
         match msg {
             WM_DPICHANGED => {
                 let (window, provider) = (*state).clone();
@@ -117,6 +215,10 @@ pub(super) fn sync_interface_font(window: &RnAppWindow, provider: &CssProvider) 
         let scaled_base_dpi =
             f64::from(USER_DEFAULT_SCREEN_DPI) * f64::from(surface.scale_factor().max(1));
         let percent = 100.0 * f64::from(dpi) / scaled_base_dpi;
+        diag_log(&format!(
+            "sync_interface_font dpi={dpi} scale={} percent={percent:.4}",
+            surface.scale_factor()
+        ));
         provider.load_from_string(&format!(
             "window.native-frame {{ font-size: {percent:.4}%; }}"
         ));
@@ -194,6 +296,10 @@ fn colorref(color: &gdk::RGBA, background: &gdk::RGBA) -> u32 {
 }
 
 pub(super) fn restore_at_startup(window: &RnAppWindow, width: i32, height: i32, maximized: bool) {
+    diag_log(&format!(
+        "restore_at_startup width={width} height={height} maximized={maximized} is_maximized={}",
+        window.is_maximized()
+    ));
     with_surface(window, |hwnd, surface| {
         let scale = surface.scale_factor();
         let mut client = RECT::default();
@@ -221,10 +327,11 @@ pub(super) fn restore_at_startup(window: &RnAppWindow, width: i32, height: i32, 
                     );
                 }
             }
-            // Follow the native caption path so a maximized GdkToplevelLayout
-            // does not constrain the next restore to the work area (GTK 4.24).
-            if maximized {
-                ShowWindow(hwnd, SW_MAXIMIZE);
+            // Use the same system command as the native caption. GDK's Win32
+            // backend observes SC_MAXIMIZE before the window position changes.
+            // Windows can then keep the normal placement for a later restore.
+            if maximized && !window.is_fullscreen() && IsZoomed(hwnd) == 0 && IsIconic(hwnd) == 0 {
+                SendMessageW(hwnd, WM_SYSCOMMAND, SC_MAXIMIZE as WPARAM, 0);
             }
         }
     });

@@ -88,6 +88,11 @@ impl RnAppWindow {
     /// sets the pen style on the appwindow only if the penmode does
     /// not hold a lock
     pub(crate) fn set_pen_style_with_lock(&self, pen_style: PenStyle) {
+        #[cfg(windows)]
+        windows::diag_log(&format!(
+            "tool button -> {pen_style:?} (window maximized={})",
+            self.is_maximized()
+        ));
         if let Some(canvas) = self.active_tab_canvas() {
             let current_penstyle = canvas.engine_ref().current_pen_style_w_override();
             let current_penmode = canvas.engine_ref().penholder.pen_mode_state().pen_mode();
