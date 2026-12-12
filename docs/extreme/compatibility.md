@@ -30,7 +30,14 @@ _mesonbuild/extreme-preview/win-runtime/bin/rnote-plus-extreme-cli.exe test misc
 
 产物为 `rnote-plus-extreme-win-installer.exe` 与 `rnote-plus-extreme-win-portable-x64.zip`。便携包需完整解压，随后启动 `Rnote Plus Extreme Preview Portable.exe`。
 
-2026-12-12 的内屏冒烟检查在独立隐藏桌面运行。测试窗口定位到 2560×1600、175% 缩放的笔记本内屏坐标，窗口 DPI 为 168。打开 0.14 文档副本后显示中文产品名，关闭后核对实验版设置文件和原样本副本的哈希。鼠标和当前可见桌面未参与测试。
+2026-12-12 的内屏冒烟检查在独立隐藏桌面运行。测试窗口定位到 2560×1600、175% 缩放的笔记本内屏坐标，窗口 DPI 为 168。打开 0.14 文档副本后显示中文产品名。关闭后核对独立设置文件中的 `extreme` schema 路径和独立字体缓存，文档副本的 SHA-256 值一致。鼠标和当前可见桌面未参与测试。
+
+Windows x64 Release 包对应代码提交 `bc1353f4`。GSettings、桌面启动条目和 AppStream 的 3 项 Meson 检查通过。用分发运行时内的 CLI 读取了六份 `.rnote` 样本，覆盖 0.5、0.6、0.9、0.14 和 0.15。便携 ZIP 的完整性检查通过，其中的 GUI 与内屏测试使用的程序哈希一致。
+
+| 产物 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `rnote-plus-extreme-win-installer.exe` | 98,460,829 | `7daa2bdb49474c83beb223acf37e81e111368fd1a23d0ad22b0c9564b2c1070b` |
+| `rnote-plus-extreme-win-portable-x64.zip` | 157,519,994 | `0e19d24a60e22f6472719b389c3f0f8d0ac0580a6e3d66b1b0a70c5809d8d92c` |
 
 ## 后续共存验收
 
