@@ -611,9 +611,7 @@ impl RnAppWindow {
         let title = canvas.doc_title_display();
         let subtitle = canvas.doc_folderpath_display();
 
-        self.set_title(Some(
-            &(title.clone() + " - " + crate::app_display_name()),
-        ));
+        self.set_title(Some(&(title.clone() + " - " + crate::app_display_name())));
 
         self.main_header()
             .main_title_unsaved_indicator()

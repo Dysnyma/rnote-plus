@@ -131,10 +131,35 @@ fn set_taskbar_app_id() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
+fn set_bundled_fontconfig_path() -> anyhow::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+
+    let fonts = exec_parent_dir()?.join("..\\etc\\fonts");
+    if env::var_os("FONTCONFIG_PATH").is_some() || !fonts.join("fonts.conf").is_file() {
+        return Ok(());
+    }
+
+    // Fontconfig can read the C runtime environment. Update it before loading fonts.
+    unsafe extern "C" {
+        fn _wputenv_s(name: *const u16, value: *const u16) -> std::ffi::c_int;
+    }
+    let name: Vec<u16> = "FONTCONFIG_PATH".encode_utf16().chain(Some(0)).collect();
+    let value: Vec<u16> = fonts.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: Both strings are NUL terminated and setup runs before other threads.
+    let result = unsafe { _wputenv_s(name.as_ptr(), value.as_ptr()) };
+    anyhow::ensure!(result == 0, "setting FONTCONFIG_PATH failed ({result})");
+    Ok(())
+}
+
 /// depending on the target platform we need to set some env vars on startup
 pub(crate) fn setup_env() -> anyhow::Result<()> {
     #[cfg(windows)]
     if let Err(err) = set_taskbar_app_id() {
+        tracing::warn!("{err}");
+    }
+    #[cfg(windows)]
+    if let Err(err) = set_bundled_fontconfig_path() {
         tracing::warn!("{err}");
     }
     if cfg!(target_os = "windows") {
@@ -144,12 +169,6 @@ pub(crate) fn setup_env() -> anyhow::Result<()> {
         // SAFETY: this setup only happens while still being single-threaded
         unsafe {
             std::env::set_var("XDG_DATA_DIRS", data_dir);
-            let bundled_fonts = exec_parent_dir()?.join("..\\etc\\fonts");
-            if bundled_fonts.join("fonts.conf").is_file()
-                && std::env::var_os("FONTCONFIG_PATH").is_none()
-            {
-                std::env::set_var("FONTCONFIG_PATH", bundled_fonts);
-            }
             std::env::set_var(
                 "GDK_PIXBUF_MODULEDIR",
                 lib_dir.join("gdk-pixbuf-2.0\\2.10.0\\loaders"),
