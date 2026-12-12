@@ -1,4 +1,6 @@
 // Modules
+#[cfg(test)]
+mod benchmarks;
 pub mod chrono_comp;
 pub mod keytree;
 pub mod render_comp;
