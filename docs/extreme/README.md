@@ -20,3 +20,9 @@
 - [实验记录](experiments.md)
 - [已知问题与待验收范围](known-issues.md)
 - [构建、兼容性与共存](compatibility.md)
+
+## 第二阶段
+
+- [Performance Lab 对照实测与加载阶段分解](performance-lab.md)
+- [从输入到 GSK 提交的渲染分析](rendering-analysis.md)
+- [实时性能场景与采集方案](realtime-benchmark.md)

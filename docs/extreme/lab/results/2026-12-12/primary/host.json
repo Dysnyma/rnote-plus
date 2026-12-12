@@ -1,0 +1,12 @@
+{
+  "memory_mib": [
+    23850,
+    7066
+  ],
+  "logical_processors": 16,
+  "initial_host_cpu_ceiling_pct": 20.0,
+  "probe_hashes": {
+    "baseline": "5cbce4bf7494ae378a2613279186688ef38c52285e251037085290a62a86f46a",
+    "candidate": "89156a915aa501aa7624c764c5d8f694a08b79e73bd74665707f94f8852d8b03"
+  }
+}
