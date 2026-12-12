@@ -1150,8 +1150,8 @@ msgid "_Donate 💝"
 msgstr "捐赠💝 [_D]"
 
 #: crates/rnote-ui/data/ui/appmenu.ui:142
-msgid "A_bout Rnote Plus"
-msgstr "关于 Rnote Plus [_b]"
+msgid "A_bout Rnote Plus Extreme Preview"
+msgstr "关于 Rnote Plus 极端预览版 [_b]"
 
 #: crates/rnote-ui/data/ui/appmenu.ui:173
 msgid "Sidebar on the Left Side"

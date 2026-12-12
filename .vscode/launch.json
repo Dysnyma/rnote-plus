@@ -11,14 +11,14 @@
             },
             "name": "debug ui",
             "preLaunchTask": "build",
-            "program": "${workspaceFolder}/_mesonbuild/rnote-plus",
+            "program": "${workspaceFolder}/_mesonbuild/rnote-plus-extreme",
             "request": "launch",
             "type": "lldb"
         },
         {
             "args": [
                 "-c",
-                "${workspaceFolder}/_mesonbuild/target/debug/rnote-plus-cli ${input:cli_args}"
+                "${workspaceFolder}/_mesonbuild/target/debug/rnote-plus-extreme-cli ${input:cli_args}"
             ],
             "cwd": "${workspaceFolder}",
             "env": {

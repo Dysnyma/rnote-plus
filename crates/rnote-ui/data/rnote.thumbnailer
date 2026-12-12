@@ -1,4 +1,0 @@
-[Thumbnailer Entry]
-TryExec=rnote-plus-cli
-Exec=rnote-plus-cli thumbnail %i %o -s %s
-MimeType=application/rnote

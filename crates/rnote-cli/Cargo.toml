@@ -9,7 +9,7 @@ rust-version.workspace = true
 version.workspace = true
 
 [[bin]]
-name = "rnote-plus-cli"
+name = "rnote-plus-extreme-cli"
 path = "src/main.rs"
 
 [dependencies]

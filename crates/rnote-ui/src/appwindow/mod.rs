@@ -612,7 +612,7 @@ impl RnAppWindow {
         let subtitle = canvas.doc_folderpath_display();
 
         self.set_title(Some(
-            &(title.clone() + " - " + config::APP_NAME_CAPITALIZED),
+            &(title.clone() + " - " + crate::app_display_name()),
         ));
 
         self.main_header()

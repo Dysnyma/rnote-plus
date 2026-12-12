@@ -25,9 +25,9 @@ use windows_sys::Win32::{
     },
 };
 
-/// Temporary window-geometry diagnostics, enabled only when `RNPLUS_WINDOW_DIAG` is set.
+/// Temporary window-geometry diagnostics, enabled when `RNPLUS_EXTREME_WINDOW_DIAG` is set.
 ///
-/// Writes to `%TEMP%\rnote-plus-window-diag.log`. Remove together with the
+/// Writes to `%TEMP%\rnote-plus-extreme-window-diag.log`. Remove together with the
 /// call sites once the reported window-shrink bug is understood.
 pub(crate) fn diag_log(line: &str) {
     use std::io::Write;
@@ -35,7 +35,7 @@ pub(crate) fn diag_log(line: &str) {
     if !diag_enabled() {
         return;
     }
-    let path = std::env::temp_dir().join("rnote-plus-window-diag.log");
+    let path = std::env::temp_dir().join("rnote-plus-extreme-window-diag.log");
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -47,7 +47,7 @@ pub(crate) fn diag_log(line: &str) {
 
 fn diag_enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var_os("RNPLUS_WINDOW_DIAG").is_some())
+    *ENABLED.get_or_init(|| std::env::var_os("RNPLUS_EXTREME_WINDOW_DIAG").is_some())
 }
 
 #[link(name = "gtk-4")]

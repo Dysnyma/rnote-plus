@@ -143,7 +143,7 @@
             <attribute name="action">win.donate</attribute>
           </item>
           <item>
-            <attribute name="label" translatable="yes">A_bout Rnote Plus</attribute>
+            <attribute name="label" translatable="yes">A_bout Rnote Plus Extreme Preview</attribute>
             <attribute name="action">win.about</attribute>
           </item>
         </section>

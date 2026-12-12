@@ -15,12 +15,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tracing::debug;
 
-///    rnote-cli{n}{n}
+///    Rnote Plus Extreme Preview CLI{n}{n}
 ///    This program is free software; you can redistribute it{n}
 ///    and/or modify it under the terms of the GPL v3 or (at your option){n}
 ///    any later version.
 #[derive(clap::Parser, Debug, Clone)]
-#[command(author, version, about, long_about = None, arg_required_else_help = true)]
+#[command(name = "rnote-plus-extreme-cli", author, version, about, long_about = None, arg_required_else_help = true)]
 pub(crate) struct Cli {
     #[command(subcommand)]
     pub(crate) command: Command,

@@ -26,7 +26,7 @@ option(
 option(
   'win-installer-name',
   type: 'string',
-  value: 'rnote-plus-win-installer',
+  value: 'rnote-plus-extreme-win-installer',
   description: 'Only relevant for builds on Windows: the name of the generated installer after executing the "build-installer" target.',
 )
 option(

@@ -1,4 +1,4 @@
-Windows x64 构建和安装包验证见 [docs/build-win.md](docs/build-win.md)。
+极端预览版的 Windows x64 构建与共存说明见 [docs/extreme/compatibility.md](docs/extreme/compatibility.md)。
 
 # Prerequisites
 
@@ -24,8 +24,8 @@ There is a link to the nightly flatpak artifact which you can download.
 Unzip, then install and run the nightly with:
 
 ```bash
-flatpak install --user io.github.dysnyma.rnoteplus.Devel.flatpak
-flatpak run io.github.dysnyma.rnoteplus.Devel
+flatpak install --user io.github.dysnyma.rnoteplus.extreme.Devel.flatpak
+flatpak run io.github.dysnyma.rnoteplus.extreme.Devel
 ```
 
 # Just Recipes
@@ -63,7 +63,7 @@ environment.
 
 # Building with Flatpak
 
-There is a flatpak manifest in `build-aux/io.github.dysnyma.rnoteplus.Devel.yaml`.
+There is a flatpak manifest in `build-aux/io.github.dysnyma.rnoteplus.extreme.Devel.yaml`.
 
 Make sure you have `flatpak` and `flatpak-builder` installed on your system.
 
@@ -93,14 +93,14 @@ to build and run the application for you.
 ## Bugs and workarounds
 
 - If you encounter
-    `bwrap: Can't find source path /run/user/1000/doc/by-app/io.github.dysnyma.rnoteplus: No such file or directory` when
+    `bwrap: Can't find source path /run/user/1000/doc/by-app/io.github.dysnyma.rnoteplus.extreme.Devel: No such file or directory` when
     trying to run the flatpak, `xdg-document-portal` did not start yet.
     Starting it manually with `systemctl start --user xdg-document-portal` should fix it.
 - As long as the flatpak is not installed on the system, The DirectoryList in the workspace browser does not update when
     files are created, removed or changed.
     It will work in the released flatpak.
 - Building the flatpak aborts randomly with `status 137 out of memory`:
-    Reset the flatpak App-ID permissions by executing `flatpak permission-reset io.github.dysnyma.rnoteplus`,
+    Reset the flatpak App-ID permissions by executing `flatpak permission-reset io.github.dysnyma.rnoteplus.extreme.Devel`,
     so the build is able to run in the background.
     see: [upstream issue](https://github.com/flatpak/xdg-desktop-portal/issues/478)
 
@@ -113,7 +113,7 @@ If you don't have an IDE or extension to handle building flatpaks, you can also 
 Build and create a local flatpak app repo:
 
 ```bash
-flatpak-builder --user --repo=_flatpak_repo _flatpak_app build-aux/io.github.dysnyma.rnoteplus.Devel.yaml
+flatpak-builder --user --repo=_flatpak_repo _flatpak_app build-aux/io.github.dysnyma.rnoteplus.extreme.Devel.yaml
 ```
 
 You might have to pass the `--force-clean` flag as well to clean previous builds.
@@ -123,7 +123,7 @@ You might have to pass the `--force-clean` flag as well to clean previous builds
 Install to the system as user with:
 
 ```bash
-flatpak-builder --user --install _flatpak_app build-aux/io.github.dysnyma.rnoteplus.Devel.yaml
+flatpak-builder --user --install _flatpak_app build-aux/io.github.dysnyma.rnoteplus.extreme.Devel.yaml
 ```
 
 ### Run
@@ -131,13 +131,13 @@ flatpak-builder --user --install _flatpak_app build-aux/io.github.dysnyma.rnotep
 Then it can be run. From the build directory:
 
 ```bash
-flatpak-builder --run _flatpak_app build-aux/io.github.dysnyma.rnoteplus.Devel.yaml rnote-plus
+flatpak-builder --run _flatpak_app build-aux/io.github.dysnyma.rnoteplus.extreme.Devel.yaml rnote-plus-extreme
 ```
 
 Or if it is installed:
 
 ```bash
-flatpak run io.github.dysnyma.rnoteplus.Devel
+flatpak run io.github.dysnyma.rnoteplus.extreme.Devel
 ```
 
 ### Bundle
@@ -147,15 +147,15 @@ Alternatively after building and creating the local repo you can also create a s
 ```bash
 flatpak build-bundle \
     _flatpak_repo \
-    io.github.dysnyma.rnoteplus.Devel.flatpak \
-    io.github.dysnyma.rnoteplus.Devel \
+    io.github.dysnyma.rnoteplus.extreme.Devel.flatpak \
+    io.github.dysnyma.rnoteplus.extreme.Devel \
     --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 ```
 
 And install with:
 
 ```bash
-flatpak install io.github.dysnyma.rnoteplus.Devel.flatpak
+flatpak install io.github.dysnyma.rnoteplus.extreme.Devel.flatpak
 ```
 
 # Build with Meson
@@ -194,7 +194,7 @@ Meson will ask for the user password when needed.
 To enable the development profile, set `-Dprofile=devel` as a parameter in the setup.
 Else the `default` profile will be set.
 
-To enable building the `rnote-plus-cli` binary, set `-Dcli=true`.
+To enable building the `rnote-plus-extreme-cli` binary, set `-Dcli=true`.
 
 ## Reconfigure
 
@@ -212,17 +212,16 @@ Once the project is configured, it can be compiled with:
 meson compile -C _mesonbuild
 ```
 
-The compiled binary should now be here: `./_mesonbuild/target/release/rnote-plus`.
+The compiled binary should now be here: `./_mesonbuild/target/release/rnote-plus-extreme`.
 
-Note that if an older version of rnote has previously been installed, the old `gschema` file,
-which defines the applications settings will still be used.
-This can cause problems, when the schema used by the development version are different from the ones installed locally:
+An earlier installation of the same Extreme Preview profile can supply a stale GSettings schema.
+A typical error is:
 
 ```
-Settings schema 'io.github.dysnyma.rnoteplus' does not contain a key named '...'
+Settings schema 'io.github.dysnyma.rnoteplus.extreme' does not contain a key named '...'
 ```
 
-In this case you can install the new version of rnote to update the `gschema`.
+Install the matching Extreme Preview build or point `GSETTINGS_SCHEMA_DIR` at its compiled schemas.
 
 ## Install
 
@@ -239,7 +238,7 @@ then GIO needs to be told where the installed gschema is located.
 This can be done through the `GSETTINGS_SCHEMA_DIR` env variable.
 
 For example to run the application with a custom gschema path:  
-`GSETTINGS_SCHEMA_DIR=<prefix_path>/share/glib-2.0/schemas rnote-plus`
+`GSETTINGS_SCHEMA_DIR=<prefix_path>/share/glib-2.0/schemas rnote-plus-extreme`
 
 ## Test
 
@@ -267,9 +266,9 @@ meson compile <custom target> -C _mesonbuild
 
 | target | explanation |
 |---|---|
-| rnote-plus-pot | Regenerate the po template file. Provided by `i18n` module. |
-| rnote-plus-update-po | Update the po files from the template. Provided by the `i18n` module. |
-| rnote-plus-gmo | Compile the po files. Provided by the `i18n` module. |
+| rnote-plus-extreme-pot | Regenerate the po template file. Provided by `i18n` module. |
+| rnote-plus-extreme-update-po | Update the po files from the template. Provided by the `i18n` module. |
+| rnote-plus-extreme-gmo | Compile the po files. Provided by the `i18n` module. |
 | cargo-fmt-check | Check the code formatting |
 | cargo-test | Run all unit and integration tests |
 | cargo-clean | Clean artifacts that cargo has generated |

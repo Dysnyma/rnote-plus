@@ -78,9 +78,25 @@ def stage(stamp, source, prefix, name, app, schema, cli, *translations):
                 if system_catalog.is_file():
                     copy_file(system_catalog, locale / catalog)
 
-        shutil.copytree(prefix / "etc/fonts", runtime / "etc/fonts")
-        copy_file(source / "build-aux/rnote-plus-fonts.conf",
-                  runtime / "etc/fonts/conf.d/00-rnote-plus.conf")
+        font_config = runtime / "etc/fonts"
+        shutil.copytree(prefix / "etc/fonts", font_config)
+        fonts_conf = font_config / "fonts.conf"
+        config = fonts_conf.read_text(encoding="utf-8")
+        config = re.sub(
+            r"(?m)^[ \t]*<cachedir(?: [^>]+)?>[^<]*</cachedir>\n?",
+            "",
+            config,
+        )
+        config = config.replace(
+            "</fontconfig>",
+            f'  <cachedir prefix="xdg">{name}/fontconfig</cachedir>\n</fontconfig>',
+        )
+        fonts_conf.write_text(config, encoding="utf-8")
+        (font_config / "conf.d" / f"00-{name}.conf").write_text(
+            '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n'
+            f'<fontconfig><dir prefix="relative">../../../share/fonts/{name}</dir></fontconfig>\n',
+            encoding="utf-8",
+        )
         for font in [*sorted((engine / "fonts").glob("*.ttf")), engine / "fonts/LICENSES.md"]:
             copy_file(font, share / "fonts" / name / font.name)
         for sound in sorted((engine / "sounds").glob("*/*.wav")):
@@ -94,36 +110,24 @@ def stage(stamp, source, prefix, name, app, schema, cli, *translations):
         stamp.touch()
 
 
-def installer(script, *defines):
-    subprocess.run(["iscc", script, *defines], check=True)
+def installer(script):
+    subprocess.run(["iscc", script], check=True)
 
 
-def portable(output, runtime_stamp, launcher, license_file, readme):
+def portable(output, runtime_stamp, launcher, display_name, license_file, readme):
     output = Path(output)
     runtime = Path(runtime_stamp).parent / "win-runtime"
-    root = "Rnote Plus Portable"
+    root = f"{display_name} Portable"
     with tempfile.TemporaryDirectory(prefix="win-zip-", dir=output.parent) as work:
         archive = Path(work) / output.name
         with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=3) as zip_file:
-            zip_file.write(launcher, f"{root}/Rnote Plus Portable.exe")
+            zip_file.write(launcher, f"{root}/{root}.exe")
             zip_file.write(license_file, f"{root}/LICENSE")
             zip_file.write(readme, f"{root}/使用说明.txt")
             for file in sorted(runtime.rglob("*")):
                 if not file.is_file():
                     continue
-                relative = file.relative_to(runtime).as_posix()
-                member = f"{root}/app/{relative}"
-                if relative == "etc/fonts/fonts.conf":
-                    # Keep the XDG font cache under data/cache in the portable copy.
-                    config = file.read_text(encoding="utf-8")
-                    config = re.sub(
-                        r"(?m)^[ \t]*<cachedir>(?:LOCAL_APPDATA_FONTCONFIG_CACHE|~/\.fontconfig)</cachedir>\r?\n",
-                        "",
-                        config,
-                    )
-                    zip_file.writestr(member, config)
-                else:
-                    zip_file.write(file, member)
+                zip_file.write(file, f"{root}/app/{file.relative_to(runtime).as_posix()}")
         archive.replace(output)
 
 

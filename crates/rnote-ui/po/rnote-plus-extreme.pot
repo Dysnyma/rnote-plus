@@ -1124,7 +1124,7 @@ msgid "_Donate 💝"
 msgstr ""
 
 #: crates/rnote-ui/data/ui/appmenu.ui:142
-msgid "A_bout Rnote Plus"
+msgid "A_bout Rnote Plus Extreme Preview"
 msgstr ""
 
 #: crates/rnote-ui/data/ui/appmenu.ui:173

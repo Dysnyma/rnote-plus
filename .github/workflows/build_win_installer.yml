@@ -37,7 +37,7 @@ jobs:
         id: set_installer_name
         shell: bash
         run: |
-          echo "name=rnote-plus-win-installer-$(echo ${GITHUB_REF_NAME#v} \
+          echo "name=rnote-plus-extreme-win-installer-$(echo ${GITHUB_REF_NAME#v} \
             | sed -e 's/[^A-Za-z0-9._-]/_/g')-x86_64" >> $GITHUB_OUTPUT
 
       - name: Setup MSYS2
@@ -73,15 +73,15 @@ jobs:
       - name: Upload installer (workflow artifact)
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: rnote-plus-win-installer-artifact
+          name: rnote-plus-extreme-win-installer-artifact
           path: _mesonbuild/${{ steps.set_installer_name.outputs.name }}.exe
           if-no-files-found: error
 
       - name: Upload portable ZIP (workflow artifact)
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: rnote-plus-win-portable-artifact
-          path: _mesonbuild/rnote-plus-win-portable-x64.zip
+          name: rnote-plus-extreme-win-portable-artifact
+          path: _mesonbuild/rnote-plus-extreme-win-portable-x64.zip
           if-no-files-found: error
 
       - name: Upload Windows packages (release assets)
@@ -90,4 +90,4 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INSTALLER_NAME: ${{ steps.set_installer_name.outputs.name }}
-        run: gh release upload "$env:GITHUB_REF_NAME" "_mesonbuild/$env:INSTALLER_NAME.exe" "_mesonbuild/rnote-plus-win-portable-x64.zip"
+        run: gh release upload "$env:GITHUB_REF_NAME" "_mesonbuild/$env:INSTALLER_NAME.exe" "_mesonbuild/rnote-plus-extreme-win-portable-x64.zip"

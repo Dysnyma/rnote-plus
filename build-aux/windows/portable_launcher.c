@@ -6,7 +6,7 @@ static wchar_t base[path_capacity], path[path_capacity], executable[path_capacit
 static wchar_t command[path_capacity];
 
 static int fail(const wchar_t *message) {
-    MessageBoxW(NULL, message, L"Rnote Plus Portable", MB_OK | MB_ICONERROR);
+    MessageBoxW(NULL, message, L"Rnote Plus Extreme Preview Portable", MB_OK | MB_ICONERROR);
     return 1;
 }
 
@@ -38,13 +38,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     if (!filename) return fail(L"Could not locate the portable folder.");
     *filename = L'\0';
 
-    if (!make_path(executable, L"app\\bin\\rnote-plus.exe") ||
+    if (!make_path(executable, L"app\\bin\\rnote-plus-extreme.exe") ||
         GetFileAttributesW(executable) == INVALID_FILE_ATTRIBUTES) {
-        return fail(L"Please extract the entire ZIP before opening Rnote Plus Portable.");
+        return fail(L"Please extract the entire ZIP before opening the portable app.");
     }
     if (!create_folder(L"data") || !create_folder(L"data\\config") ||
         !create_folder(L"data\\cache") || !create_folder(L"data\\local")) {
-        return fail(L"Please extract Rnote Plus to a folder where you can save files.");
+        return fail(L"Please extract the ZIP to a folder where you can save files.");
     }
     // Keep this launch separate from any installed Plus instance and its settings.
     if (!set_path(L"XDG_CONFIG_HOME", L"data\\config") ||
@@ -66,7 +66,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
                         &startup, &process)) {
         wchar_t message[128];
         DWORD code = GetLastError();
-        swprintf(message, 128, L"Rnote Plus could not start. Windows error: %lu.", code);
+        swprintf(message, 128, L"The portable app could not start. Windows error: %lu.", code);
         return fail(message);
     }
     CloseHandle(process.hThread);

@@ -1,4 +1,4 @@
-project('rnote-plus', ['rust', 'cpp'], version: '0.15.0', meson_version: '>= 1.0')
+project('rnote-plus-extreme', ['rust', 'cpp'], version: '0.15.0', meson_version: '>= 1.0')
 # add a patch suffix for alpha or beta versions in format '-<alpha|beta>.<x>'.
 patch = ''
 
@@ -21,9 +21,10 @@ win_build_environment_path = get_option('win-build-environment-path')
 win_installer_name = get_option('win-installer-name')
 
 app_name = meson.project_name()
-app_name_capitalized = 'Rnote Plus'
-cli_name = 'rnote-plus-cli'
-base_id = 'io.github.dysnyma.rnoteplus'
+app_name_capitalized = 'Rnote Plus Extreme Preview'
+app_name_zh = 'Rnote Plus 极端预览版'
+cli_name = app_name + '-cli'
+base_id = 'io.github.dysnyma.rnoteplus.extreme'
 app_website = 'https://github.com/Dysnyma/rnote-plus'
 app_repo_url = app_website
 app_issues_url = app_repo_url + '/issues'
@@ -45,7 +46,8 @@ version_micro = version_array[2].to_int()
 pkgdatadir = datadir / app_name
 iconsdir = datadir / 'icons'
 gettext_package = app_name
-app_idpath = '/' + base_id.replace('.', '/') + '/'
+# GTK templates use a private, process-local GResource namespace.
+app_idpath = '/io/github/dysnyma/rnoteplus/'
 
 if profile == 'devel'
     app_id = base_id + '.' + 'Devel'
@@ -53,7 +55,7 @@ if profile == 'devel'
     rust_target_folder = 'debug'
 else
     app_id = base_id
-    version_suffix = patch
+    version_suffix = patch + '-extreme-preview'
     rust_target_folder = 'release'
 endif
 
@@ -316,7 +318,6 @@ if build_ui and host_machine.system() == 'windows'
     inno_script_conf = configuration_data()
     inno_script_conf.set_quoted('MESON_SOURCE_ROOT', meson.project_source_root())
     inno_script_conf.set_quoted('MESON_BUILD_ROOT', meson.project_build_root())
-    inno_script_conf.set_quoted('APP_NAME', app_name)
     inno_script_conf.set_quoted('APP_NAME_CAPITALIZED', desktop_file_name_entry)
     inno_script_conf.set_quoted('APP_ID', app_id)
     inno_script_conf.set_quoted('APP_VERSION', version)
@@ -330,10 +331,8 @@ if build_ui and host_machine.system() == 'windows'
     )
 
     cli_artifact = '-'
-    installer_cli = []
     if build_cli
         cli_artifact = cli_cargo_build
-        installer_cli = ['/DMyAppCliExeName=' + cli_output]
     endif
     catalogs = []
     if find_program('msgfmt', required: false).found()
@@ -352,7 +351,6 @@ if build_ui and host_machine.system() == 'windows'
         depend_files: [
             app_icon, fonts_files, sounds_files,
             files(
-                'build-aux/rnote-plus-fonts.conf',
                 'crates/rnote-ui/data/icons/rnote-symbolic.ico',
                 'crates/rnote-ui/data/icons/application-rnote.ico',
                 'crates/rnote-ui/data/icons/scalable/apps/rnote.svg',
@@ -367,7 +365,7 @@ if build_ui and host_machine.system() == 'windows'
         input: inno_script,
         output: installer_output,
         build_by_default: false,
-        command: [python, package_script, 'installer', '@INPUT@', installer_cli],
+        command: [python, package_script, 'installer', '@INPUT@'],
         depends: win_runtime,
         depend_files: [app_icon, files('LICENSE')],
     )
@@ -378,7 +376,7 @@ if build_ui and host_machine.system() == 'windows'
         depend_files: app_icon,
     )
     portable_launcher = executable(
-        'rnote-plus-portable-launcher',
+        app_name + '-portable-launcher',
         ['build-aux/windows/portable_launcher.c', launcher_icon],
         win_subsystem: 'windows',
         link_args: ['-municode', '-static-libgcc'],
@@ -390,7 +388,8 @@ if build_ui and host_machine.system() == 'windows'
         build_by_default: false,
         command: [
             python, package_script, 'portable', '@OUTPUT@', win_runtime,
-            portable_launcher, files('LICENSE', 'build-aux/windows/portable_readme.txt'),
+            portable_launcher, app_name_capitalized,
+            files('LICENSE', 'build-aux/windows/portable_readme.txt'),
         ],
     )
     alias_target('build-windows-packages', installer, portable)

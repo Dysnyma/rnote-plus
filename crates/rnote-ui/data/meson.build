@@ -10,6 +10,7 @@ desktop_conf = configuration_data()
 desktop_conf.set('APP_ID', app_id)
 desktop_conf.set('APP_NAME', app_name)
 desktop_conf.set('DESKTOP_FILE_NAME_ENTRY', desktop_file_name_entry)
+desktop_conf.set('APP_NAME_ZH', app_name_zh)
 desktop_file_in = configure_file(
     input: 'app.desktop.in.in',
     output: '@BASENAME@',
@@ -154,7 +155,13 @@ configure_file(
 
 # Thumbnail
 if build_cli
-    install_data('rnote.thumbnailer', install_dir: datadir / 'thumbnailers', rename: app_name + '.thumbnailer')
+    thumbnailer_conf = configuration_data({'CLI_NAME': cli_name})
+    configure_file(
+        input: 'rnote.thumbnailer.in',
+        output: app_name + '.thumbnailer',
+        configuration: thumbnailer_conf,
+        install_dir: datadir / 'thumbnailers',
+    )
 endif
 
 rnote_ui_gresources_icons_files = files(

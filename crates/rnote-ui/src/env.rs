@@ -144,6 +144,12 @@ pub(crate) fn setup_env() -> anyhow::Result<()> {
         // SAFETY: this setup only happens while still being single-threaded
         unsafe {
             std::env::set_var("XDG_DATA_DIRS", data_dir);
+            let bundled_fonts = exec_parent_dir()?.join("..\\etc\\fonts");
+            if bundled_fonts.join("fonts.conf").is_file()
+                && std::env::var_os("FONTCONFIG_PATH").is_none()
+            {
+                std::env::set_var("FONTCONFIG_PATH", bundled_fonts);
+            }
             std::env::set_var(
                 "GDK_PIXBUF_MODULEDIR",
                 lib_dir.join("gdk-pixbuf-2.0\\2.10.0\\loaders"),

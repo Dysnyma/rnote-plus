@@ -2,6 +2,7 @@
 pub(crate) const APP_NAME: &str = @APP_NAME@;
 #[allow(unused)]
 pub(crate) const APP_NAME_CAPITALIZED: &str = @APP_NAME_CAPITALIZED@;
+pub(crate) const APP_NAME_ZH: &str = @APP_NAME_ZH@;
 #[allow(unused)]
 pub(crate) const APP_ID: &str = @APP_ID@;
 #[allow(unused)]

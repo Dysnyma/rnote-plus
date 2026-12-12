@@ -1,18 +1,18 @@
-# Rnote Plus
+# Rnote Plus Extreme Preview
 
-Rnote Plus 是 [Rnote](https://github.com/flxzt/rnote) 的非官方衍生项目，由 Dysnyma 维护。开发重点是 Windows 上的窗口管理和手写体验。绘图引擎、压感、画布、文档管理和原有图标来自 Felix Zwettler 与 Rnote 贡献者。项目沿用 Rust、GTK4、Libadwaita、Cargo 和 Meson。
+Rnote Plus 极端预览版从 Rnote Plus 的 `dev` 分出，用于验证有实际收益的性能优化和新功能。实验的设计、基准与回归结果收录在 [极端预览版文档](docs/extreme/README.md)。Rnote Plus 由 Dysnyma 维护，派生自 [Rnote](https://github.com/flxzt/rnote)。
 
 ## 当前阶段
 
-第一阶段建立独立的程序、配置和安装身份。Windows 程序名为 `rnote-plus.exe`，命令行工具为 `rnote-plus-cli.exe`。原生文档仍使用 `.rnote` 格式。不同上游版本的格式兼容性以实际文档测试为准。后续窗口和手写改进记录于 [ROADMAP.md](ROADMAP.md)。
+Windows 程序名为 `rnote-plus-extreme.exe`，命令行工具为 `rnote-plus-extreme-cli.exe`。文档沿用 `.rnote` 格式。第一项实验优化大文档加载时的笔迹空间索引构建，见 [实验记录](docs/extreme/experiments.md)。
 
 ## 构建和运行
 
-Windows x64 使用 MSYS2 UCRT64、Rust GNU 和 Meson。安装器使用 Inno Setup 6。首次构建见 [Windows 依赖、构建、运行和验收步骤](docs/build-win.md)，其他 Meson 和 Flatpak 构建方式见 [BUILDING.md](BUILDING.md)。
+Windows x64 使用 MSYS2 UCRT64、Rust GNU 和 Meson。安装器使用 Inno Setup 6。实验版的 [Windows 构建和共存说明](docs/extreme/compatibility.md) 与 [其他构建方式](BUILDING.md) 可用于本地复现。
 
 ## 开发分支
 
-`main` 保存稳定基线，日常修改提交到 `dev`。从 `upstream` 跟踪原始 Rnote，通过 `origin` 发布本项目。项目问题请提交至 [Rnote Plus](https://github.com/Dysnyma/rnote-plus/issues)。
+`extreme-preview` 保存独立实验。`main` 保存稳定基线，常规修改提交到 `dev`。项目问题请提交至 [Rnote Plus](https://github.com/Dysnyma/rnote-plus/issues)。
 
 ## 许可证与致谢
 

@@ -6,11 +6,9 @@
 #define MyAppExeName @UI_OUTPUT@
 #define MyAppAssocName MyAppName + " File"
 #define MyAppAssocExt ".rnote"
-#define MyAppAssocKey StringChange(MyAppAssocName, " ", "") + MyAppAssocExt
-
-#define app_name = @APP_NAME@
-#define app_name_capitalized = @APP_NAME_CAPITALIZED@
 #define app_id = @APP_ID@
+#define MyAppAssocKey app_id + MyAppAssocExt
+
 #define meson_source_root = @MESON_SOURCE_ROOT@
 #define meson_build_root = @MESON_BUILD_ROOT@
 
@@ -20,7 +18,7 @@ AppId={#app_id}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 ;AppVerName={#MyAppName} {#MyAppVersion}
-AppPublisher=Dysnyma (Rnote Plus)
+AppPublisher=Dysnyma
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
@@ -30,9 +28,7 @@ OutputDir={#meson_build_root}
 OutputBaseFilename=@INSTALLER_NAME@
 SetupIconFile={#meson_source_root}\crates\rnote-ui\data\icons\rnote.ico
 UninstallDisplayIcon = {app}\bin\{#MyAppExeName}
-; Let the user choose between an administrative (all users) and a non
-; administrative (current user only) install mode. PrivilegesRequired is left
-; at its default (admin), so "all users" stays the default choice.
+PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ChangesAssociations=yes
 DisableProgramGroupPage=yes
@@ -47,11 +43,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "openwith"; Description: "List Rnote Plus in Open with for .rnote files"; Flags: unchecked
+Name: "openwith"; Description: "List {#MyAppName} in Open with for .rnote files"; Flags: unchecked
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
-#if Defined(MyAppCliExeName)
-    Name: "addtopath"; Description: "Add rnote-plus-cli to PATH (requires logging in again)"; Flags: unchecked
-#endif
 
 [Files]
 Source: "{#meson_build_root}\win-runtime\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -69,74 +62,16 @@ Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\bin\{#MyAppExeName}"; AppU
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\bin\{#MyAppExeName}"; AppUserModelID: "{#app_id}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\bin\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\bin\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent unchecked
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-    if FileExists(ExpandConstant('{app}\bin\rnote.exe')) then
-        Result := 'This directory contains Rnote. Choose a separate folder for Rnote Plus.'
+    if FileExists(ExpandConstant('{app}\bin\rnote.exe')) or
+       FileExists(ExpandConstant('{app}\rnote.exe')) or
+       FileExists(ExpandConstant('{app}\bin\rnote-plus.exe')) or
+       FileExists(ExpandConstant('{app}\rnote-plus.exe')) then
+        Result := 'This directory contains another Rnote version. Choose a separate folder for {#MyAppName}.'
     else
         Result := '';
 end;
-
-#if Defined(MyAppCliExeName)
-    procedure EnvAddPath(Path: string);
-    var
-        Paths: string;
-    begin
-        { Retrieve current path (use empty string if entry does not exists) }
-        { Taken from https://github.com/mentebinaria/retoolkit/blob/f86f5e608836b898da36a3787eb5135d2baef976/src/installer/retoolkit.iss }
-        if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Paths)
-        then Paths := '';
-
-        { Skip if string already found in path }
-        if Pos(';' + Uppercase(Path) + ';', ';' + Uppercase(Paths) + ';') > 0 then exit;
-
-        { App string to the end of the path variable }
-        Paths := Paths + ';'+ Path //+';'
-
-        { Overwrite (or create if missing) path environment variable }
-        if RegWriteStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Paths)
-        then Log(Format('The [%s] added to PATH: [%s]', [Path, Paths]))
-        else Log(Format('Error while adding the [%s] to PATH: [%s]', [Path, Paths]));
-    end;
-
-    procedure EnvRemovePath(Path: string);
-    var
-        Paths: string;
-        P: Integer;
-    begin
-        { Skip if registry entry not exists }
-        if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Paths) then
-            exit;
-
-        { Skip if string not found in path }
-        P := Pos(';' + Uppercase(Path) + ';', ';' + Uppercase(Paths) + ';');
-        if P = 0 then exit;
-
-        { Update path variable }
-        Delete(Paths, P - 1, Length(Path) + 1);
-
-        { Overwrite path environment variable }
-        if RegWriteStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Paths)
-        then Log(Format('The [%s] removed from PATH: [%s]', [Path, Paths]))
-        else Log(Format('Error while removing the [%s] from PATH: [%s]', [Path, Paths]));
-    end;
-
-    procedure CurStepChanged(CurStep: TSetupStep);
-    begin
-        if CurStep = ssPostInstall then
-        begin
-            if WizardIsTaskSelected('addtopath') then EnvAddPath(ExpandConstant('{app}\bin\'));
-        end
-    end;
-
-    procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-    begin
-        if CurUninstallStep = usPostUninstall then
-        begin
-            EnvRemovePath(ExpandConstant('{app}\bin\'));
-        end
-    end;
-#endif

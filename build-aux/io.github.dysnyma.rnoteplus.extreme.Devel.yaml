@@ -1,6 +1,6 @@
 ---
 
-id: io.github.dysnyma.rnoteplus.Devel
+id: io.github.dysnyma.rnoteplus.extreme.Devel
 tags:
     - development
 runtime: org.gnome.Platform
@@ -8,7 +8,7 @@ runtime-version: "50"
 sdk: org.gnome.Sdk
 sdk-extensions:
     - org.freedesktop.Sdk.Extension.rust-stable
-command: rnote-plus
+command: rnote-plus-extreme
 finish-args:
     - "--socket=wayland"
     - "--socket=fallback-x11"

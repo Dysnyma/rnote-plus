@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=@CLI_NAME@
+Exec=@CLI_NAME@ thumbnail %i %o -s %s
+MimeType=application/rnote

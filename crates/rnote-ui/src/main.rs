@@ -82,9 +82,20 @@ fn main() -> glib::ExitCode {
         eprintln!("failed to setup gresources, Err: {e:?}");
     }
 
-    glib::set_application_name(config::APP_NAME_CAPITALIZED);
+    glib::set_application_name(app_display_name());
     let app = RnApp::new();
     app.run()
+}
+
+fn app_display_name() -> &'static str {
+    if glib::language_names()
+        .first()
+        .is_some_and(|locale| locale.starts_with("zh"))
+    {
+        config::APP_NAME_ZH
+    } else {
+        config::APP_NAME_CAPITALIZED
+    }
 }
 
 fn setup_tracing() -> anyhow::Result<()> {
