@@ -156,6 +156,7 @@ impl ObjectImpl for RnAppWindow {
             );
             super::windows::watch_caption_colors(&obj);
             super::windows::attach_interface_font(&obj, &self.interface_font);
+            super::windows::watch_fullscreen_focus(&obj);
             super::windows::diag_log(&format!(
                 "constructed: default={:?}x{:?} maximized={}",
                 obj.default_width(),

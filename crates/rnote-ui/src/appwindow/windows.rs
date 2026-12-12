@@ -12,8 +12,9 @@ use windows_sys::Win32::{
             AdjustWindowRectExForDpi, DPI_AWARENESS_PER_MONITOR_AWARE,
             GetAwarenessFromDpiAwarenessContext, GetDpiForWindow, GetWindowDpiAwarenessContext,
         },
+        Input::KeyboardAndMouse::SetFocus,
         WindowsAndMessaging::{
-            GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetWindowLongW,
+            GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetForegroundWindow, GetWindowLongW,
             GetWindowPlacement, GetWindowRect, IsIconic, IsZoomed, SC_MAXIMIZE, SW_SHOWMAXIMIZED,
             SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW,
             SetWindowPlacement, SetWindowPos, USER_DEFAULT_SCREEN_DPI, WINDOWPLACEMENT, WINDOWPOS,
@@ -195,6 +196,51 @@ pub(super) fn fullscreen_action(window: &RnAppWindow) -> gio::SimpleAction {
         move |window| action.set_state(&window.is_fullscreen().to_variant())
     ));
     action
+}
+
+pub(super) fn watch_fullscreen_focus(window: &RnAppWindow) {
+    window.connect_fullscreened_notify(|window| {
+        let focus = gtk4::prelude::GtkWindowExt::focus(window).map(|widget| widget.downgrade());
+        // GDK emits the notification before changing the native frame. Restore
+        // focus after the frame, placement restoration and GTK allocations.
+        glib::idle_add_local_full(
+            glib::Priority::LOW,
+            glib::clone!(
+                #[weak]
+                window,
+                #[upgrade_or]
+                glib::ControlFlow::Break,
+                move || {
+                    with_surface(&window, |hwnd, _| {
+                        // SAFETY: this surface owns the live HWND on the UI thread.
+                        // Only refocus a window that is already in the foreground.
+                        if unsafe { GetForegroundWindow() } != hwnd {
+                            return;
+                        }
+                        // GDK's focus API calls SW_SHOWMAXIMIZED even for an
+                        // already-maximized window, leaving its maximizing flag
+                        // set until the next restore. SetFocus avoids that resize.
+                        unsafe { SetFocus(hwnd) };
+                        gtk4::prelude::GtkWindowExt::set_focus(&window, None::<&gtk4::Widget>);
+                        if let Some(widget) = focus.as_ref().and_then(|focus| focus.upgrade())
+                            && widget.is_mapped()
+                            && widget.is_sensitive()
+                        {
+                            widget.grab_focus();
+                        } else if let Some(canvas) = window.active_tab_canvas() {
+                            canvas.grab_focus();
+                        }
+                        diag_log(&format!(
+                            "fullscreen focus restored to {:?}",
+                            gtk4::prelude::GtkWindowExt::focus(&window)
+                                .map(|widget| widget.type_().name())
+                        ));
+                    });
+                    glib::ControlFlow::Break
+                }
+            ),
+        );
+    });
 }
 
 /// Logs the window messages that can change geometry or the maximized state.
