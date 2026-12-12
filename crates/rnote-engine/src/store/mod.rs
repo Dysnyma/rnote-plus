@@ -19,7 +19,7 @@ pub use trash_comp::TrashComponent;
 use self::chrono_comp::StrokeLayer;
 use crate::WidgetFlags;
 use crate::engine::EngineSnapshot;
-use crate::strokes::Stroke;
+use crate::strokes::{Content, Stroke};
 use rnote_compose::shapes::Shapeable;
 use serde::{Deserialize, Serialize};
 use slotmap::{SecondaryMap, SlotMap};
@@ -135,11 +135,20 @@ impl StrokeStore {
         self.chrono_components = Arc::clone(&snapshot.chrono_components);
         self.chrono_counter = snapshot.chrono_counter;
 
-        self.update_geometry_for_strokes(&self.keys_unordered());
+        // Loading replaces every stroke. Update the derived geometry and feed the
+        // resulting bounds to one bulk load of the empty spatial index.
+        let tree_objects = Arc::make_mut(&mut self.stroke_components)
+            .iter_mut()
+            .map(|(key, stroke)| {
+                let stroke = Arc::make_mut(stroke);
+                stroke.update_geometry();
+                (key, stroke.bounds())
+            })
+            .collect();
+        self.key_tree.rebuild_from_vec(tree_objects);
         self.rebuild_selection_components_slotmap();
         self.rebuild_trash_components_slotmap();
         self.rebuild_render_components_slotmap();
-        self.rebuild_rtree();
         widget_flags |= self.clear_history(self.create_history_entry());
         widget_flags
     }
@@ -369,5 +378,52 @@ impl StrokeStore {
         self.key_tree.clear();
 
         widget_flags
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::render_comp::RenderCompState;
+    use p2d::bounding_volume::{Aabb, BoundingVolume};
+    use p2d::math::Vector2;
+
+    #[test]
+    fn snapshot_import_rebuilds_geometry_and_index() {
+        // The 0.14 file includes brushes, text, a shape, SVGs and a bitmap.
+        let bytes = include_bytes!("../../../../misc/file-tests/v0-14-2-test.rnote");
+        let snapshot =
+            futures::executor::block_on(EngineSnapshot::load_from_rnote_bytes(bytes.to_vec()))
+                .unwrap();
+        let mut store = StrokeStore::default();
+        let _ = store.import_from_snapshot(&snapshot);
+        let ordered = store.keys_sorted_chrono();
+        assert_eq!(ordered.len(), snapshot.stroke_components.len());
+        for key in &ordered {
+            let loaded = store.get_stroke_ref(*key).unwrap();
+            assert_eq!(loaded.bounds(), snapshot.stroke_components[*key].bounds());
+            if let Stroke::BrushStroke(brush) = loaded {
+                assert!(!brush.hitboxes().is_empty());
+            }
+            assert_eq!(store.render_comp_state(*key), Some(RenderCompState::Dirty));
+        }
+
+        let viewport = Aabb::new(Vector2::ZERO, Vector2::new(1024.0, 768.0));
+        let expected: Vec<_> = ordered
+            .into_iter()
+            .filter(|key| viewport.intersects(&store.get_stroke_ref(*key).unwrap().bounds()))
+            .collect();
+        assert!(!expected.is_empty());
+        assert_eq!(
+            store.keys_sorted_chrono_intersecting_bounds(viewport),
+            expected
+        );
+
+        let _ = store.import_from_snapshot(&EngineSnapshot::default());
+        assert!(
+            store
+                .keys_sorted_chrono_intersecting_bounds(viewport)
+                .is_empty()
+        );
     }
 }
