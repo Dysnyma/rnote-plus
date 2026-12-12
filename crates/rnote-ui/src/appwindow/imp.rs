@@ -163,7 +163,10 @@ impl ObjectImpl for RnAppWindow {
                 obj.is_maximized()
             ));
             obj.connect_maximized_notify(|window| {
-                super::windows::diag_log(&format!("notify::maximized -> {}", window.is_maximized()));
+                super::windows::diag_log(&format!(
+                    "notify::maximized -> {}",
+                    window.is_maximized()
+                ));
             });
             obj.connect_fullscreened_notify(|window| {
                 super::windows::diag_log(&format!(
@@ -411,7 +414,7 @@ impl WidgetImpl for RnAppWindow {
         // for this surface so Windows itself handles caption hit tests and Snap.
         if let Some(toplevel) = self.obj().surface().and_downcast::<gdk::Toplevel>() {
             toplevel.set_decorated(true);
-            super::windows::preserve_maximized_size(&toplevel);
+            super::windows::preserve_native_size(&toplevel);
             super::windows::watch_interface_dpi(&self.obj(), &self.interface_font);
         }
         super::windows::sync_caption_colors(&self.obj());

@@ -171,6 +171,9 @@ impl RnAppWindow {
         self.add_action(&action_drawing_pad_pressed_button_3);
 
         // Property Actions
+        #[cfg(windows)]
+        let action_fullscreen = super::windows::fullscreen_action(self);
+        #[cfg(not(windows))]
         let action_fullscreen = gio::PropertyAction::new("fullscreen", self, "fullscreened");
         self.add_action(&action_fullscreen);
         let action_righthanded = gio::PropertyAction::new("righthanded", self, "righthanded");

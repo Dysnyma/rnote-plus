@@ -1,6 +1,7 @@
 use super::RnAppWindow;
 use adw::prelude::*;
-use gtk4::{CssProvider, gdk, glib, glib::translate::ToGlibPtr};
+use gtk4::{CssProvider, gdk, gio, glib, glib::translate::ToGlibPtr};
+use std::cell::RefCell;
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
     Graphics::Dwm::{
@@ -12,12 +13,13 @@ use windows_sys::Win32::{
             GetAwarenessFromDpiAwarenessContext, GetDpiForWindow, GetWindowDpiAwarenessContext,
         },
         WindowsAndMessaging::{
-            GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetWindowLongW, GetWindowPlacement,
-            GetWindowRect, IsIconic, IsZoomed, SC_MAXIMIZE, SWP_NOACTIVATE, SWP_NOMOVE,
-            SWP_NOZORDER, SendMessageW, SetWindowPos, USER_DEFAULT_SCREEN_DPI, WINDOWPLACEMENT,
-            WINDOWPOS, WM_ACTIVATE, WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
-            WM_GETMINMAXINFO, WM_MOVE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SHOWWINDOW, WM_SIZE,
-            WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING,
+            GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetWindowLongW,
+            GetWindowPlacement, GetWindowRect, IsIconic, IsZoomed, SC_MAXIMIZE, SW_SHOWMAXIMIZED,
+            SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW,
+            SetWindowPlacement, SetWindowPos, USER_DEFAULT_SCREEN_DPI, WINDOWPLACEMENT, WINDOWPOS,
+            WM_ACTIVATE, WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
+            WM_MOVE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SHOWWINDOW, WM_SIZE, WM_SYSCOMMAND,
+            WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WPF_RESTORETOMAXIMIZED,
         },
     },
 };
@@ -94,18 +96,20 @@ pub(super) fn watch_interface_dpi(window: &RnAppWindow, provider: &CssProvider) 
     sync_interface_font(window, provider);
 }
 
-pub(super) fn preserve_maximized_size(toplevel: &gdk::Toplevel) {
-    // GTK's handler measures the normal default size. GDK Win32 can apply that
-    // measurement to a natively maximized HWND when a toolbar queues a resize.
-    // Supply the current client size after GTK's measurement, without changing
-    // the layout's minimum size or the normal window's restore placement.
+pub(super) fn preserve_native_size(toplevel: &gdk::Toplevel) {
+    // GTK measures its remembered default size, while Windows owns this frame.
+    // GDK Win32 resizes before saving the fullscreen restore rectangle, so using
+    // that measurement also shrinks normal windows on each fullscreen roundtrip.
+    // Preserve the mapped client allocation. GDK still applies GTK's minimum
+    // size and configured sizes from native user resizing.
     toplevel.connect_compute_size(|toplevel, size| {
         let surface = toplevel.dynamic_cast_ref::<gdk::Surface>().unwrap();
         let mut client = RECT::default();
         // SAFETY: compute-size runs on the UI thread for this live surface.
         let hwnd = unsafe { gdk_win32_surface_get_handle(surface.to_glib_none().0) };
-        if !hwnd.is_null()
-            && unsafe { IsZoomed(hwnd) != 0 && IsIconic(hwnd) == 0 }
+        if surface.is_mapped()
+            && !hwnd.is_null()
+            && unsafe { IsIconic(hwnd) == 0 }
             && unsafe { GetClientRect(hwnd, &mut client) != 0 }
             && client.right > 0
             && client.bottom > 0
@@ -114,6 +118,83 @@ pub(super) fn preserve_maximized_size(toplevel: &gdk::Toplevel) {
             size.set_size(client.right / scale, client.bottom / scale);
         }
     });
+}
+
+pub(super) fn fullscreen_action(window: &RnAppWindow) -> gio::SimpleAction {
+    let action =
+        gio::SimpleAction::new_stateful("fullscreen", None, &window.is_fullscreen().to_variant());
+    let restore = RefCell::new(None);
+    action.connect_change_state(glib::clone!(
+        #[weak]
+        window,
+        move |_, value| {
+            let Some(fullscreen) = value.and_then(|value| value.get::<bool>()) else {
+                return;
+            };
+            if fullscreen == window.is_fullscreen() {
+                return;
+            }
+            if fullscreen {
+                restore.replace(
+                    with_surface(&window, |hwnd, _| {
+                        let mut placement = WINDOWPLACEMENT {
+                            length: size_of::<WINDOWPLACEMENT>() as u32,
+                            ..Default::default()
+                        };
+                        // SAFETY: this HWND is owned by the live surface on the UI thread.
+                        (unsafe { GetWindowPlacement(hwnd, &mut placement) } != 0)
+                            .then_some((hwnd as usize, placement))
+                    })
+                    .flatten(),
+                );
+                window.fullscreen();
+            } else {
+                window.unfullscreen();
+                if let Some((original_hwnd, mut placement)) = restore.borrow_mut().take() {
+                    // GDK restores the frame synchronously. Apply the original
+                    // placement afterward, including its maximized state.
+                    glib::idle_add_local_once(glib::clone!(
+                        #[weak]
+                        window,
+                        move || {
+                            with_surface(&window, |hwnd, _| {
+                                if hwnd as usize == original_hwnd {
+                                    let maximize = placement.showCmd == SW_SHOWMAXIMIZED as u32;
+                                    if maximize {
+                                        placement.showCmd = SW_SHOWNORMAL as u32;
+                                        placement.flags &= !WPF_RESTORETOMAXIMIZED;
+                                    }
+                                    // SAFETY: revalidated against the current live surface.
+                                    if unsafe { SetWindowPlacement(hwnd, &placement) } == 0 {
+                                        tracing::warn!(
+                                            "Could not restore the window after fullscreen"
+                                        );
+                                    } else if maximize {
+                                        // GDK must observe SC_MAXIMIZE so its configure
+                                        // bookkeeping preserves the normal restore size.
+                                        unsafe {
+                                            SendMessageW(
+                                                hwnd,
+                                                WM_SYSCOMMAND,
+                                                SC_MAXIMIZE as WPARAM,
+                                                0,
+                                            );
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                    ));
+                }
+            }
+        }
+    ));
+    window.connect_fullscreened_notify(glib::clone!(
+        #[weak]
+        action,
+        move |window| action.set_state(&window.is_fullscreen().to_variant())
+    ));
+    action
 }
 
 /// Logs the window messages that can change geometry or the maximized state.
