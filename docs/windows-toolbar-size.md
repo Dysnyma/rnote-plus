@@ -44,6 +44,8 @@ Windows 主窗口在父类 realize 完成后，为当前 `GdkToplevel::compute-s
 
 ## 构建标识和人工复测
 
+2026-12-12 后续修复已完成内外屏全屏往返、F11 焦点和还原尺寸验证，参见 [全屏修复与双屏验收](windows-fullscreen.md)。下列构建标识及上表结果保留为 12 月 11 日的历史记录。
+
 修复程序的 SHA-256 为 `A649B29B5246B28364949B09906F3DD28C0FCDF859BA57BDEE0091B194D12702`。2026-12-11 便携 ZIP 内附构建时的源码快照。
 
 1. 将候选 ZIP 解压到新文件夹，启动 `Rnote Plus Portable.exe`。
