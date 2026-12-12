@@ -2,6 +2,8 @@
 
 `extreme-preview` 从 Rnote Plus 的 `dev` 提交 `1f22bb0a2ff8d58084ee3387eee7b9b09d019afe` 分出。该提交包含 `0eff42da`、`abba9981` 的 Windows 全屏修复和 `01c1aa9a` 的旧版文档位置修复。以 [Windows 全屏回归记录](../windows-fullscreen.md) 为起点验证此次实验。
 
+2026-12-12 检查时，`origin/dev` 指向同一提交。在创建分支前检查了本地分支、`origin` 和 `upstream` 的分支引用及工作区。两个已有的未跟踪目录 `.workbuddy/` 与 `Workbuddy/` 保留在工作区。
+
 | 项目 | 值 |
 | --- | --- |
 | 软件名称 | Rnote Plus Extreme Preview |

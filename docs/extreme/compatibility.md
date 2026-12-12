@@ -30,6 +30,8 @@ _mesonbuild/extreme-preview/win-runtime/bin/rnote-plus-extreme-cli.exe test misc
 
 产物为 `rnote-plus-extreme-win-installer.exe` 与 `rnote-plus-extreme-win-portable-x64.zip`。便携包需完整解压，随后启动 `Rnote Plus Extreme Preview Portable.exe`。
 
+2026-12-12 的内屏冒烟检查在独立隐藏桌面运行。测试窗口定位到 2560×1600、175% 缩放的笔记本内屏坐标，窗口 DPI 为 168。打开 0.14 文档副本后显示中文产品名，关闭后核对实验版设置文件和原样本副本的哈希。鼠标和当前可见桌面未参与测试。
+
 ## 后续共存验收
 
 1. 在单独 Windows 测试账户记录原版和普通 Plus 的安装、AppUserModelID、默认打开方式和设置，再把实验版安装到默认独立路径。
