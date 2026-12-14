@@ -4,6 +4,7 @@ mod benchmarks;
 pub mod chrono_comp;
 pub mod keytree;
 pub mod render_comp;
+mod render_queue;
 pub mod selection_comp;
 pub mod stroke_comp;
 pub mod trash_comp;
@@ -89,6 +90,8 @@ pub struct StrokeStore {
     #[serde(skip)]
     render_components: SecondaryMap<StrokeKey, RenderComponent>,
     #[serde(skip)]
+    render_queue: render_queue::RenderQueue,
+    #[serde(skip)]
     active_render_keys: Vec<StrokeKey>,
     // A brush may grow beyond its indexed bounds before pen-up.
     #[serde(skip)]
@@ -113,6 +116,7 @@ impl Default for StrokeStore {
             selection_components: Arc::new(SecondaryMap::new()),
             chrono_components: Arc::new(SecondaryMap::new()),
             render_components: SecondaryMap::new(),
+            render_queue: Default::default(),
             active_render_keys: vec![],
             editing: vec![],
 
@@ -363,6 +367,7 @@ impl StrokeStore {
         Arc::make_mut(&mut self.trash_components).remove(key);
         Arc::make_mut(&mut self.selection_components).remove(key);
         Arc::make_mut(&mut self.chrono_components).remove(key);
+        self.render_queue.cancel(key);
         self.render_components.remove(key);
         self.editing.retain(|k| *k != key);
 
@@ -382,6 +387,7 @@ impl StrokeStore {
         self.chrono_counter = 0;
         let widget_flags = self.clear_history(HistoryEntry::default());
 
+        self.render_queue.cancel_all();
         self.render_components.clear();
         self.active_render_keys.clear();
         self.editing.clear();

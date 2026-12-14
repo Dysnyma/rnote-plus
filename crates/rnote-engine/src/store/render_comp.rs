@@ -2,7 +2,7 @@
 use super::{Stroke, StrokeKey, StrokeStore};
 use crate::Drawable;
 use crate::Image;
-use crate::engine::{EngineTask, EngineTaskSender};
+use crate::engine::EngineTaskSender;
 use crate::strokes::Content;
 use crate::strokes::content::GeneratedContentImages;
 use p2d::bounding_volume::{Aabb, BoundingVolume};
@@ -68,6 +68,7 @@ impl StrokeStore {
     }
 
     pub(crate) fn invalidate_rendering(&mut self) {
+        self.render_queue.cancel_all();
         for &key in &self.active_render_keys {
             if let Some(component) = self.render_components.get_mut(key) {
                 component.state = RenderCompState::Dirty;
@@ -111,6 +112,7 @@ impl StrokeStore {
     }
 
     pub(crate) fn set_rendering_dirty(&mut self, key: StrokeKey) {
+        self.render_queue.cancel(key);
         if let Some(render_comp) = self.render_components.get_mut(key) {
             render_comp.state = RenderCompState::Dirty;
         }
@@ -210,38 +212,22 @@ impl StrokeStore {
         viewport: Aabb,
         image_scale: f64,
     ) {
-        self.track_rendering(key);
-        if let Some(stroke) = self.stroke_components.get(key)
-            && let Some(render_comp) = self.render_components.get_mut(key)
+        if self.trashed(key) == Some(true) {
+            return;
+        }
+        let extended = viewport.extend_by(viewport.extents() * VIEWPORT_EXTENTS_MARGIN_FACTOR);
+        if self.render_comp_state(key) == Some(RenderCompState::BusyRenderingInTask)
+            && self.render_queue.covers(key, viewport, image_scale, || {
+                self.stroke_components[key].bounds()
+            })
         {
-            if render_comp.state == RenderCompState::BusyRenderingInTask {
-                return;
-            }
-
-            let stroke = stroke.clone();
-            let viewport_extended =
-                viewport.extend_by(viewport.extents() * VIEWPORT_EXTENTS_MARGIN_FACTOR);
-
-            // indicates that a task is now started rendering the stroke
-            render_comp.state = RenderCompState::BusyRenderingInTask;
-
-            // Spawn a new thread for image rendering
-            rayon::spawn(
-                move || match stroke.gen_images(viewport_extended, image_scale) {
-                    Ok(images) => {
-                        tasks_tx.send(EngineTask::UpdateStrokeWithImages {
-                            key,
-                            images,
-                            image_scale,
-                        });
-                    }
-                    Err(e) => {
-                        error!(
-                            "Generating images of stroke failed while regenerating stroke rendering, stroke key {key:?} , Err: {e:?}"
-                        );
-                    }
-                },
-            );
+            return;
+        }
+        if self.render_components.contains_key(key) {
+            self.track_rendering(key);
+            self.render_components[key].state = RenderCompState::BusyRenderingInTask;
+            self.render_queue.enqueue(key, extended, image_scale);
+            self.dispatch_render_jobs(&tasks_tx);
         }
     }
 
@@ -283,18 +269,21 @@ impl StrokeStore {
             component.in_view = true;
             if !force_regenerate {
                 match component.state {
-                    RenderCompState::Complete | RenderCompState::BusyRenderingInTask => continue,
+                    RenderCompState::Complete => continue,
+                    RenderCompState::BusyRenderingInTask
+                        if self.render_queue.covers(key, required, image_scale, || {
+                            self.stroke_components[key].bounds()
+                        }) =>
+                    {
+                        continue;
+                    }
                     RenderCompState::ForViewport(old) if old.contains(&required) => continue,
                     _ => {}
                 }
             }
-            component.state = RenderCompState::Dirty;
-            self.regenerate_rendering_for_stroke_threaded(
-                tasks_tx.clone(),
-                key,
-                viewport,
-                image_scale,
-            );
+            component.state = RenderCompState::BusyRenderingInTask;
+            self.track_rendering(key);
+            self.render_queue.enqueue(key, extended, image_scale);
         }
 
         // Only resident resources or in-flight work can need eviction.
@@ -305,14 +294,17 @@ impl StrokeStore {
             if std::mem::take(&mut component.in_view) {
                 true
             } else {
+                self.render_queue.cancel(key);
                 *component = RenderComponent::default();
                 false
             }
         });
+        self.dispatch_render_jobs(&tasks_tx);
     }
 
     /// Clear all rendering for all strokes.
     pub(crate) fn clear_rendering(&mut self) {
+        self.render_queue.cancel_all();
         for key in self.active_render_keys.drain(..) {
             if let Some(component) = self.render_components.get_mut(key) {
                 *component = RenderComponent::default();
@@ -391,6 +383,7 @@ impl StrokeStore {
         key: StrokeKey,
         images: GeneratedContentImages,
     ) {
+        self.render_queue.cancel(key);
         self.track_rendering(key);
         if let Some(render_comp) = self.render_components.get_mut(key) {
             match images {

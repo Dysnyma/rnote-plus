@@ -1,4 +1,4 @@
-use super::{ chrono_comp::StrokeLayer, render_comp::RenderCompState};
+use super::{chrono_comp::StrokeLayer, render_comp::RenderCompState};
 use crate::{
     Engine,
     engine::EngineSnapshot,
@@ -116,4 +116,108 @@ fn direct_rendering_is_tracked_and_reclaimed() {
         .regenerate_rendering_in_viewport_threaded(e.engine_tasks_tx(), false, view(5000.), 1.);
     assert!(!e.store.holds_images(k));
     assert!(e.store.active_render_keys.is_empty());
+}
+
+#[test]
+fn old_same_scale_result_cannot_replace_an_edit_or_another_document() {
+    let mut e = Engine::default();
+    let mut rx = e.take_engine_tasks_rx().unwrap();
+    let tx = e.engine_tasks_tx();
+    let k = e.store.insert_stroke(brush(0., 10.), None);
+    e.store
+        .regenerate_rendering_in_viewport_threaded(tx.clone(), false, view(0.), 1.);
+    let first = block_on(rx.recv()).unwrap();
+    e.store.translate_strokes(&[k], Vector2::new(60., 0.));
+    let snapshot = e.take_snapshot();
+    e.store
+        .regenerate_rendering_in_viewport_threaded(tx.clone(), false, view(0.), 1.);
+    let second = block_on(rx.recv()).unwrap();
+    assert!(!e.handle_engine_task(first).0.redraw);
+    assert_eq!(
+        e.store.render_comp_state(k),
+        Some(RenderCompState::BusyRenderingInTask)
+    );
+    let _ = e.store.import_from_snapshot(&snapshot);
+    e.store
+        .regenerate_rendering_in_viewport_threaded(tx, false, view(0.), 1.);
+    assert!(!e.handle_engine_task(second).0.redraw);
+    assert!(!e.store.holds_images(k));
+    assert!(e.handle_engine_task(block_on(rx.recv()).unwrap()).0.redraw);
+    let cached = e.store.render_components[k].images.clone();
+    e.store.regenerate_rendering_for_stroke(k, view(0.), 1.);
+    let immediate = &e.store.render_components[k].images;
+    assert!(!cached.is_empty());
+    assert_eq!(cached.len(), immediate.len());
+    for (a, b) in cached.iter().zip(immediate) {
+        assert_eq!(a.rectangle.bounds(), b.rectangle.bounds());
+        assert_eq!(a.data, b.data);
+    }
+}
+
+#[test]
+fn bounded_zoom_storm_drains_to_final_quality() {
+    use super::render_queue::MAX_OUTSTANDING as limit;
+    let mut e = Engine::default();
+    let mut rx = e.take_engine_tasks_rx().unwrap();
+    let tx = e.engine_tasks_tx();
+    for _ in 0..4 * limit {
+        e.store.insert_stroke(brush(0., 25.), None);
+    }
+    for i in 0..20 {
+        let scale = if i % 2 == 0 { 1. } else { 2. };
+        let _ = e.camera.zoom_to(scale);
+        e.store.invalidate_rendering();
+        e.store
+            .regenerate_rendering_in_viewport_threaded(tx.clone(), false, view(0.), scale);
+        e.store
+            .regenerate_rendering_in_viewport_threaded(tx.clone(), false, view(0.), scale);
+        let (requests, pending, issued) = e.store.render_queue.counts();
+        assert_eq!(requests, 4 * limit);
+        assert!(pending <= 4 * limit);
+        assert_eq!(issued, limit);
+    }
+    let mut accepted = 0;
+    let mut rejected = 0;
+    while e.store.render_queue.counts().2 > 0 {
+        let task = block_on(rx.recv()).unwrap();
+        if e.handle_engine_task(task).0.redraw {
+            accepted += 1;
+        } else {
+            rejected += 1;
+        }
+    }
+    assert_eq!((accepted, rejected), (4 * limit, limit));
+    assert_eq!(e.store.render_queue.counts(), (0, 0, 0));
+    for k in e.store.keys_unordered() {
+        assert_eq!(
+            e.store.render_comp_state(k),
+            Some(RenderCompState::Complete)
+        );
+        let image = &e.store.render_components[k].images[0];
+        assert!(image.pixel_width >= 50);
+    }
+}
+
+#[test]
+fn pan_replaces_inflight_partial_and_discards_offscreen_result() {
+    let mut e = Engine::default();
+    let mut rx = e.take_engine_tasks_rx().unwrap();
+    let tx = e.engine_tasks_tx();
+    let k = e.store.insert_stroke(brush(-1000., 1000.), None);
+    e.store
+        .regenerate_rendering_in_viewport_threaded(tx.clone(), false, view(0.), 1.);
+    let first = block_on(rx.recv()).unwrap();
+    e.store
+        .regenerate_rendering_in_viewport_threaded(tx.clone(), false, view(300.), 1.);
+    assert!(!e.handle_engine_task(first).0.redraw);
+    assert!(e.handle_engine_task(block_on(rx.recv()).unwrap()).0.redraw);
+    assert!(
+        matches!(e.store.render_comp_state(k),Some(RenderCompState::ForViewport(area)) if area.contains(&view(300.)))
+    );
+    e.store
+        .regenerate_rendering_in_viewport_threaded(tx.clone(), false, view(600.), 1.);
+    e.store
+        .regenerate_rendering_in_viewport_threaded(tx, false, view(9000.), 1.);
+    assert!(!e.handle_engine_task(block_on(rx.recv()).unwrap()).0.redraw);
+    assert!(!e.store.holds_images(k));
 }

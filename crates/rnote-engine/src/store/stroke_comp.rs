@@ -26,6 +26,9 @@ impl StrokeStore {
 
     /// Gets a mutable reference to a stroke.
     pub(crate) fn get_stroke_mut(&mut self, key: StrokeKey) -> Option<&mut Stroke> {
+        if self.render_comp_state(key) == Some(RenderCompState::BusyRenderingInTask) {
+            self.set_rendering_dirty(key);
+        }
         if self.stroke_components.contains_key(key) && !self.editing.contains(&key) {
             self.editing.push(key);
         }
@@ -240,6 +243,7 @@ impl StrokeStore {
                     // translate the stroke geometry
                     stroke.translate(offset);
                     self.key_tree.update_with_key(key, stroke.bounds());
+                    self.set_rendering_dirty(key);
                 }
             }
         });
@@ -281,6 +285,7 @@ impl StrokeStore {
                     // rotate the stroke geometry
                     stroke.rotate(angle, center);
                     self.key_tree.update_with_key(key, stroke.bounds());
+                    self.set_rendering_dirty(key);
                 }
             }
         });
@@ -436,6 +441,7 @@ impl StrokeStore {
                     // rotate the stroke geometry
                     stroke.scale(scale);
                     self.key_tree.update_with_key(key, stroke.bounds());
+                    self.set_rendering_dirty(key);
                 }
             }
         });

@@ -23,7 +23,6 @@ use crate::document::Layout;
 use crate::pens::PenMode;
 use crate::pens::{Pen, PenStyle};
 use crate::store::StrokeKey;
-use crate::store::render_comp::{self, RenderCompState};
 use crate::strokes::content::GeneratedContentImages;
 use crate::strokes::textstroke::{TextAttribute, TextStyle};
 use crate::{Camera, Document, PenHolder, StrokeStore};
@@ -130,10 +129,10 @@ pub enum EngineTask {
     UpdateStrokeWithImages {
         /// The stroke key.
         key: StrokeKey,
-        /// The generated images.
-        images: GeneratedContentImages,
-        /// The image scale-factor the render task was using while generating the images.
-        image_scale: f64,
+        /// Unique within the engine, even across document replacements.
+        id: u64,
+        /// None acknowledges a cancelled or failed raster job.
+        images: Option<GeneratedContentImages>,
     },
     /// Appends the images to the rendering of the given stroke.
     ///
@@ -419,36 +418,14 @@ impl Engine {
         let mut quit = false;
 
         match task {
-            EngineTask::UpdateStrokeWithImages {
-                key,
-                images,
-                image_scale,
-            } => {
-                if let Some(state) = self.store.render_comp_state(key) {
-                    match state {
-                        RenderCompState::Complete | RenderCompState::ForViewport(_) => {
-                            // The rendering was already regenerated in the meantime,
-                            // so we just discard the render task result
-                        }
-                        RenderCompState::BusyRenderingInTask => {
-                            if (self.camera.image_scale()
-                                - render_comp::RENDER_IMAGE_SCALE_TOLERANCE
-                                ..self.camera.image_scale()
-                                    + render_comp::RENDER_IMAGE_SCALE_TOLERANCE)
-                                .contains(&image_scale)
-                            {
-                                // Only when the image scale is roughly the same as when the render task was started,
-                                // the new images are considered valid and can replace the old.
-                                self.store.replace_rendering_with_images(key, images);
-                            }
-                            widget_flags.redraw = true;
-                        }
-                        RenderCompState::Dirty => {
-                            // If the state was flagged dirty in the meantime,
-                            // it is expected that retriggering rendering will be handled elsewhere
-                        }
-                    }
-                }
+            EngineTask::UpdateStrokeWithImages { key, id, images } => {
+                widget_flags.redraw = self.store.finish_render_job(
+                    &self.tasks_tx,
+                    key,
+                    id,
+                    images,
+                    self.camera.image_scale(),
+                );
             }
             EngineTask::AppendImagesToStroke { key, images } => {
                 self.store.append_rendering_images(key, images);

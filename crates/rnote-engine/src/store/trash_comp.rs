@@ -49,6 +49,7 @@ impl StrokeStore {
             .map(Arc::make_mut)
         {
             trash_comp.trashed = trash;
+            self.set_rendering_dirty(key);
             self.update_chrono_to_last(key);
         }
     }
