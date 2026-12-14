@@ -226,7 +226,7 @@ impl StrokeStore {
         if self.render_components.contains_key(key) {
             self.track_rendering(key);
             self.render_components[key].state = RenderCompState::BusyRenderingInTask;
-            self.render_queue.enqueue(key, extended, image_scale);
+            self.render_queue.enqueue(key, extended, image_scale, false);
             self.dispatch_render_jobs(&tasks_tx);
         }
     }
@@ -288,7 +288,13 @@ impl StrokeStore {
             }
             component.state = RenderCompState::BusyRenderingInTask;
             self.track_rendering(key);
-            self.render_queue.enqueue(key, extended, image_scale);
+            let visible_page = self
+                .chrono_components
+                .get(key)
+                .is_some_and(|c| c.layer == super::chrono_comp::StrokeLayer::Document)
+                && viewport.intersects(&self.stroke_components[key].bounds());
+            self.render_queue
+                .enqueue(key, extended, image_scale, visible_page);
         }
 
         // Only resident resources or in-flight work can need eviction.

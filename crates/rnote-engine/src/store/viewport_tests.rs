@@ -221,3 +221,35 @@ fn pan_replaces_inflight_partial_and_discards_offscreen_result() {
     assert!(!e.handle_engine_task(block_on(rx.recv()).unwrap()).0.redraw);
     assert!(!e.store.holds_images(k));
 }
+
+#[test]
+fn visible_document_page_starts_in_first_batch_and_stays_behind_ink() {
+    use super::render_queue::MAX_OUTSTANDING;
+    let mut e = Engine::default();
+    let mut rx = e.take_engine_tasks_rx().unwrap();
+    for _ in 0..2 * MAX_OUTSTANDING {
+        e.store.insert_stroke(brush(0., 25.), None);
+    }
+    let page = e
+        .store
+        .insert_stroke(brush(10., 45.), Some(StrokeLayer::Document));
+    e.store
+        .regenerate_rendering_in_viewport_threaded(e.engine_tasks_tx(), false, view(0.), 1.);
+    let mut first: Vec<_> = (0..MAX_OUTSTANDING)
+        .map(|_| block_on(rx.recv()).unwrap())
+        .collect();
+    assert!(first.iter().any(
+        |t| matches!(t,crate::engine::EngineTask::UpdateStrokeWithImages{key,..} if *key==page)
+    ));
+    while let Some(task) = first.pop() {
+        let _ = e.handle_engine_task(task);
+    }
+    while e.store.render_queue.counts().2 > 0 {
+        let _ = e.handle_engine_task(block_on(rx.recv()).unwrap());
+    }
+    assert_eq!(
+        e.store
+            .stroke_keys_as_rendered_intersecting_bounds(view(0.))[0],
+        page
+    );
+}

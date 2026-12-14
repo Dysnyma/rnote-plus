@@ -62,7 +62,7 @@ impl RenderQueue {
         self.waiting = VecDeque::new();
     }
 
-    pub(super) fn enqueue(&mut self, key: StrokeKey, area: Aabb, scale: f64) {
+    pub(super) fn enqueue(&mut self, key: StrokeKey, area: Aabb, scale: f64, visible_page: bool) {
         self.cancel(key);
         self.next += 1;
         let id = self.next;
@@ -75,7 +75,13 @@ impl RenderQueue {
                 token: None,
             },
         );
-        self.waiting.push_back((key, id));
+        // Start visible document pages alongside the first annotation batch.
+        // This changes admission order only. Compositing still follows layer and time.
+        if visible_page {
+            self.waiting.push_front((key, id));
+        } else {
+            self.waiting.push_back((key, id));
+        }
     }
 
     #[cfg(test)]
