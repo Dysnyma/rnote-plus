@@ -463,8 +463,7 @@ impl Engine {
             EngineTask::Zoom(zoom) => {
                 widget_flags |= self.camera.zoom_temporarily_to(1.0) | self.camera.zoom_to(zoom);
 
-                let all_strokes = self.store.stroke_keys_unordered();
-                self.store.set_rendering_dirty_for_strokes(&all_strokes);
+                self.store.invalidate_rendering();
                 widget_flags |= self.doc_resize_autoexpand()
                     | self.background_rendering_regenerate()
                     | self.update_rendering_current_viewport();
@@ -592,8 +591,7 @@ impl Engine {
     }
 
     pub fn set_scale_factor(&mut self, scale_factor: f64) -> WidgetFlags {
-        self.store
-            .set_rendering_dirty_for_strokes(&self.store.stroke_keys_as_rendered());
+        self.store.invalidate_rendering();
         self.camera.set_scale_factor(scale_factor)
             | self.background_rendering_regenerate()
             | self.update_content_rendering_current_viewport()

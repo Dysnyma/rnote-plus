@@ -26,6 +26,9 @@ impl StrokeStore {
 
     /// Gets a mutable reference to a stroke.
     pub(crate) fn get_stroke_mut(&mut self, key: StrokeKey) -> Option<&mut Stroke> {
+        if self.stroke_components.contains_key(key) && !self.editing.contains(&key) {
+            self.editing.push(key);
+        }
         Arc::make_mut(&mut self.stroke_components)
             .get_mut(key)
             .map(Arc::make_mut)
@@ -60,7 +63,17 @@ impl StrokeStore {
 
     #[allow(unused)]
     pub(crate) fn keys_unordered_intersecting_bounds(&self, bounds: Aabb) -> Vec<StrokeKey> {
-        self.key_tree.keys_intersecting_bounds(bounds)
+        let mut keys = self.key_tree.keys_intersecting_bounds(bounds);
+        for &key in &self.editing {
+            keys.retain(|&k| k != key);
+            if self
+                .get_stroke_ref(key)
+                .is_some_and(|s| bounds.intersects(&s.bounds()))
+            {
+                keys.push(key);
+            }
+        }
+        keys
     }
 
     /// All stroke keys that are not trashed, unordered.
@@ -135,6 +148,7 @@ impl StrokeStore {
             .map(Arc::make_mut)
         {
             stroke.update_geometry();
+            self.editing.retain(|k| *k != key);
             self.key_tree.update_with_key(key, stroke.bounds());
             self.set_rendering_dirty(key);
         }

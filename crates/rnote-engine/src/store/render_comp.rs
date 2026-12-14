@@ -36,6 +36,8 @@ impl Default for RenderCompState {
 #[derive(Debug, Clone)]
 pub struct RenderComponent {
     pub(super) state: RenderCompState,
+    tracked: bool,
+    in_view: bool,
     pub(super) images: Vec<Image>,
     #[cfg(feature = "ui")]
     pub(super) rendernodes: Vec<gtk4::gsk::RenderNode>,
@@ -45,6 +47,8 @@ impl Default for RenderComponent {
     fn default() -> Self {
         Self {
             state: RenderCompState::default(),
+            tracked: false,
+            in_view: false,
             images: vec![],
             #[cfg(feature = "ui")]
             rendernodes: vec![],
@@ -53,8 +57,27 @@ impl Default for RenderComponent {
 }
 
 impl StrokeStore {
+    // Register every producer, including synchronous brush previews and duplicated images.
+    fn track_rendering(&mut self, key: StrokeKey) {
+        if let Some(component) = self.render_components.get_mut(key)
+            && !component.tracked
+        {
+            component.tracked = true;
+            self.active_render_keys.push(key);
+        }
+    }
+
+    pub(crate) fn invalidate_rendering(&mut self) {
+        for &key in &self.active_render_keys {
+            if let Some(component) = self.render_components.get_mut(key) {
+                component.state = RenderCompState::Dirty;
+            }
+        }
+    }
+
     /// Rebuild the slotmap with empty render components with the keys returned from the stroke components.
     pub(crate) fn rebuild_render_components_slotmap(&mut self) {
+        self.active_render_keys.clear();
         self.render_components = slotmap::SecondaryMap::new();
         self.stroke_components.keys().for_each(|key| {
             self.render_components
@@ -64,6 +87,8 @@ impl StrokeStore {
 
     /// Rebuild the render components slotmap while retaining the components for all currently stored strokes
     pub(crate) fn rebuild_retain_valid_keys_render_components(&mut self) {
+        self.active_render_keys
+            .retain(|&k| self.stroke_components.contains_key(k));
         self.render_components
             .retain(|k, _| self.stroke_components.contains_key(k));
         self.stroke_components.keys().for_each(|k| {
@@ -91,10 +116,6 @@ impl StrokeStore {
         }
     }
 
-    pub(crate) fn set_rendering_dirty_for_strokes(&mut self, keys: &[StrokeKey]) {
-        keys.iter().for_each(|&key| self.set_rendering_dirty(key));
-    }
-
     #[allow(unused)]
     pub(crate) fn holds_images(&self, key: StrokeKey) -> bool {
         self.render_components
@@ -109,6 +130,7 @@ impl StrokeStore {
         viewport: Aabb,
         image_scale: f64,
     ) {
+        self.track_rendering(key);
         if let Some(stroke) = self.stroke_components.get(key)
             && let Some(render_comp) = self.render_components.get_mut(key)
         {
@@ -188,6 +210,7 @@ impl StrokeStore {
         viewport: Aabb,
         image_scale: f64,
     ) {
+        self.track_rendering(key);
         if let Some(stroke) = self.stroke_components.get(key)
             && let Some(render_comp) = self.render_components.get_mut(key)
         {
@@ -247,88 +270,53 @@ impl StrokeStore {
         viewport: Aabb,
         image_scale: f64,
     ) {
-        let keys = self.render_components.keys().collect::<Vec<StrokeKey>>();
-
-        for key in keys {
-            if let Some(stroke) = self.stroke_components.get(key)
-                && let Some(render_comp) = self.render_components.get_mut(key)
-            {
-                let tasks_tx = tasks_tx.clone();
-                let stroke_bounds = stroke.bounds();
-                let viewport_extended =
-                    viewport.extend_by(viewport.extents() * VIEWPORT_EXTENTS_MARGIN_FACTOR);
-
-                // skip and clear image buffer if stroke is not in viewport
-                if !viewport_extended.intersects(&stroke_bounds) {
-                    #[cfg(feature = "ui")]
-                    {
-                        render_comp.rendernodes = vec![];
-                    }
-                    render_comp.images = vec![];
-                    render_comp.state = RenderCompState::Dirty;
-                    continue;
-                }
-
-                // only check if rerendering is not forced
-                if !force_regenerate {
-                    match render_comp.state {
-                        RenderCompState::Complete | RenderCompState::BusyRenderingInTask => {
-                            continue;
-                        }
-                        RenderCompState::ForViewport(old_viewport) => {
-                            /// This factor is applied on top of the viewport extents margin factor,
-                            /// so that rerendering is started a bit earlier to reaching
-                            /// the edges of the viewport of the current rendered images.
-                            const VIEWPORT_EXTENTS_MARGIN_RERENDER_THRESHOLD: f64 = 0.7;
-
-                            if old_viewport.contains(
-                                &(viewport.extend_by(
-                                    viewport.extents()
-                                        * VIEWPORT_EXTENTS_MARGIN_FACTOR
-                                        * VIEWPORT_EXTENTS_MARGIN_RERENDER_THRESHOLD,
-                                )),
-                            ) {
-                                continue;
-                            }
-                        }
-                        RenderCompState::Dirty => {}
-                    }
-                }
-
-                // indicates that a task has now started to render the stroke
-                render_comp.state = RenderCompState::BusyRenderingInTask;
-                let stroke = stroke.clone();
-
-                // Spawn a new thread for image rendering
-                rayon::spawn(
-                    move || match stroke.gen_images(viewport_extended, image_scale) {
-                        Ok(images) => {
-                            tasks_tx.send(EngineTask::UpdateStrokeWithImages {
-                                key,
-                                images,
-                                image_scale,
-                            });
-                        }
-                        Err(e) => {
-                            error!(
-                                "Generating stroke images failed stroke while regenerating rendering in viewport `{viewport:?}`, stroke key: {key:?}, Err: {e:?}"
-                            );
-                        }
-                    },
-                );
+        let extended = viewport.extend_by(viewport.extents() * VIEWPORT_EXTENTS_MARGIN_FACTOR);
+        let required =
+            viewport.extend_by(viewport.extents() * VIEWPORT_EXTENTS_MARGIN_FACTOR * 0.7);
+        for key in self.keys_unordered_intersecting_bounds(extended) {
+            if self.trashed(key) == Some(true) {
+                continue;
             }
+            let Some(component) = self.render_components.get_mut(key) else {
+                continue;
+            };
+            component.in_view = true;
+            if !force_regenerate {
+                match component.state {
+                    RenderCompState::Complete | RenderCompState::BusyRenderingInTask => continue,
+                    RenderCompState::ForViewport(old) if old.contains(&required) => continue,
+                    _ => {}
+                }
+            }
+            component.state = RenderCompState::Dirty;
+            self.regenerate_rendering_for_stroke_threaded(
+                tasks_tx.clone(),
+                key,
+                viewport,
+                image_scale,
+            );
         }
+
+        // Only resident resources or in-flight work can need eviction.
+        self.active_render_keys.retain(|&key| {
+            let Some(component) = self.render_components.get_mut(key) else {
+                return false;
+            };
+            if std::mem::take(&mut component.in_view) {
+                true
+            } else {
+                *component = RenderComponent::default();
+                false
+            }
+        });
     }
 
     /// Clear all rendering for all strokes.
     pub(crate) fn clear_rendering(&mut self) {
-        for (_key, render_comp) in self.render_components.iter_mut() {
-            #[cfg(feature = "ui")]
-            {
-                render_comp.rendernodes = vec![];
+        for key in self.active_render_keys.drain(..) {
+            if let Some(component) = self.render_components.get_mut(key) {
+                *component = RenderComponent::default();
             }
-            render_comp.images = vec![];
-            render_comp.state = RenderCompState::Dirty;
         }
     }
 
@@ -343,6 +331,7 @@ impl StrokeStore {
         viewport: Aabb,
         image_scale: f64,
     ) {
+        self.track_rendering(key);
         if let Some(stroke) = self.stroke_components.get(key)
             && let Some(render_comp) = self.render_components.get_mut(key)
         {
@@ -402,6 +391,7 @@ impl StrokeStore {
         key: StrokeKey,
         images: GeneratedContentImages,
     ) {
+        self.track_rendering(key);
         if let Some(render_comp) = self.render_components.get_mut(key) {
             match images {
                 GeneratedContentImages::Partial { images, viewport } => {
@@ -458,6 +448,7 @@ impl StrokeStore {
         key: StrokeKey,
         images: GeneratedContentImages,
     ) {
+        self.track_rendering(key);
         if let Some(render_comp) = self.render_components.get_mut(key) {
             match images {
                 GeneratedContentImages::Partial {

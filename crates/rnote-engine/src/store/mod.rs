@@ -89,6 +89,11 @@ pub struct StrokeStore {
     #[serde(skip)]
     render_components: SecondaryMap<StrokeKey, RenderComponent>,
     #[serde(skip)]
+    active_render_keys: Vec<StrokeKey>,
+    // A brush may grow beyond its indexed bounds before pen-up.
+    #[serde(skip)]
+    editing: Vec<StrokeKey>,
+    #[serde(skip)]
     history: VecDeque<HistoryEntry>,
     /// The index of the current live document in the history stack.
     #[serde(skip)]
@@ -108,6 +113,8 @@ impl Default for StrokeStore {
             selection_components: Arc::new(SecondaryMap::new()),
             chrono_components: Arc::new(SecondaryMap::new()),
             render_components: SecondaryMap::new(),
+            active_render_keys: vec![],
+            editing: vec![],
 
             // Start off with state in the history
             history: VecDeque::from(vec![HistoryEntry::default()]),
@@ -190,14 +197,14 @@ impl StrokeStore {
         self.chrono_counter = history_entry.chrono_counter;
 
         // Since we don't store the rtree in the history, we need to rebuild it.
+        self.editing.clear();
         self.rebuild_rtree();
         self.rebuild_selection_components_slotmap();
         // Rebuild but retain the render components for the strokes that are found in the history entry.
         // This ensures that we are able to continue displaying the strokes after undo/redo while they are rerendered.
         self.rebuild_retain_valid_keys_render_components();
 
-        let all_strokes = self.stroke_keys_unordered();
-        self.set_rendering_dirty_for_strokes(&all_strokes);
+        self.invalidate_rendering();
     }
 
     /// Record the current state and save it in the history.
@@ -357,6 +364,7 @@ impl StrokeStore {
         Arc::make_mut(&mut self.selection_components).remove(key);
         Arc::make_mut(&mut self.chrono_components).remove(key);
         self.render_components.remove(key);
+        self.editing.retain(|k| *k != key);
 
         self.key_tree.remove_with_key(key);
         Arc::make_mut(&mut self.stroke_components)
@@ -375,6 +383,8 @@ impl StrokeStore {
         let widget_flags = self.clear_history(HistoryEntry::default());
 
         self.render_components.clear();
+        self.active_render_keys.clear();
+        self.editing.clear();
         self.key_tree.clear();
 
         widget_flags
@@ -427,3 +437,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod viewport_tests;

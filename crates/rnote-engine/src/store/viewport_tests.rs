@@ -1,0 +1,119 @@
+use super::{ chrono_comp::StrokeLayer, render_comp::RenderCompState};
+use crate::{
+    Engine,
+    engine::EngineSnapshot,
+    strokes::{BrushStroke, Stroke, content::GeneratedContentImages},
+};
+use futures::executor::block_on;
+use p2d::{
+    bounding_volume::{Aabb, BoundingVolume},
+    math::Vector2,
+};
+use rnote_compose::{PenPath, Style, Transformable, penpath::Element, shapes::Shapeable};
+use std::time::Instant;
+
+fn brush(x: f64, end: f64) -> Stroke {
+    let path = PenPath::try_from_elements(
+        [x, end]
+            .into_iter()
+            .map(|x| Element::new(Vector2::new(x, 0.), 0.8)),
+    )
+    .unwrap();
+    Stroke::BrushStroke(BrushStroke::from_penpath(path, Style::default()))
+}
+
+fn view(x: f64) -> Aabb {
+    Aabb::new(Vector2::new(x, -50.), Vector2::new(x + 100., 50.))
+}
+
+fn assert_schedule(e: &mut Engine, v: Aabb) {
+    use rnote_compose::ext::AabbExt;
+    let area = v.extend_by(v.extents() * super::render_comp::VIEWPORT_EXTENTS_MARGIN_FACTOR);
+    let s = &mut e.store;
+    let expected = |a: Aabb| {
+        s.stroke_keys_as_rendered()
+            .into_iter()
+            .filter(|&k| a.intersects(&s.get_stroke_ref(k).unwrap().bounds()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        s.stroke_keys_as_rendered_intersecting_bounds(v),
+        expected(v)
+    );
+    let wanted = expected(area);
+    for k in s.keys_unordered() {
+        s.replace_rendering_with_images(k, GeneratedContentImages::Full(vec![]));
+    }
+    e.store
+        .regenerate_rendering_in_viewport_threaded(e.engine_tasks_tx(), false, v, 1.);
+    let mut active = e.store.active_render_keys.clone();
+    e.store.sort_keys_chrono(&mut active);
+    assert_eq!(active, wanted);
+    for k in e.store.keys_unordered() {
+        let state = if wanted.contains(&k) {
+            RenderCompState::Complete
+        } else {
+            RenderCompState::Dirty
+        };
+        assert_eq!(e.store.render_comp_state(k), Some(state));
+    }
+}
+
+#[test]
+fn indexed_schedule_matches_geometry_and_order_across_edits() {
+    let mut e = Engine::default();
+    let data = include_bytes!("../../../../misc/file-tests/v0-14-2-test.rnote");
+    let snapshot = block_on(EngineSnapshot::load_from_rnote_bytes(data.to_vec())).unwrap();
+    let _ = e.store.import_from_snapshot(&snapshot);
+    let long = e
+        .store
+        .insert_stroke(brush(-5000., 5000.), Some(StrokeLayer::Highlighter));
+    let moving = e.store.insert_stroke(brush(20., 30.), None);
+    let _ = e.store.record(Instant::now());
+    for x in [-5100., -100., 0., 90., 4900., 9000.] {
+        assert_schedule(&mut e, view(x));
+    }
+    for key in e.store.keys_unordered() {
+        let bounds = e.store.get_stroke_ref(key).unwrap().bounds();
+        assert_schedule(
+            &mut e,
+            Aabb::new(bounds.maxs, bounds.maxs + Vector2::splat(25.)),
+        );
+    }
+    e.store
+        .get_stroke_mut(moving)
+        .unwrap()
+        .translate(Vector2::new(500., 0.));
+    assert_schedule(&mut e, view(500.));
+    e.store.update_geometry_for_stroke(moving);
+    e.store.scale_strokes(&[moving], Vector2::splat(2.));
+    e.store.rotate_strokes(&[long], 0.7, Vector2::ZERO);
+    e.store
+        .translate_strokes(&[moving], Vector2::new(-1000., 0.));
+    e.store.set_trashed(long, true);
+    let _ = e.store.record(Instant::now());
+    assert_schedule(&mut e, view(0.));
+    let _ = e.store.undo(Instant::now());
+    assert_schedule(&mut e, view(0.));
+    let _ = e.store.redo(Instant::now());
+    assert_schedule(&mut e, view(0.));
+    e.store.remove_stroke(moving);
+    assert_schedule(&mut e, view(0.));
+    e.store.clear_rendering();
+    assert!(e.store.active_render_keys.is_empty());
+}
+
+#[test]
+fn direct_rendering_is_tracked_and_reclaimed() {
+    let mut e = Engine::default();
+    let k = e.store.insert_stroke(brush(0., 25.), None);
+    e.store.regenerate_rendering_for_stroke(k, view(0.), 1.);
+    assert!(e.store.holds_images(k));
+    e.store
+        .regenerate_rendering_in_viewport_threaded(e.engine_tasks_tx(), false, view(0.), 1.);
+    assert_eq!(e.store.active_render_keys, [k]);
+    e.store
+        .regenerate_rendering_in_viewport_threaded(e.engine_tasks_tx(), false, view(5000.), 1.);
+    assert!(!e.store.holds_images(k));
+    assert!(e.store.active_render_keys.is_empty());
+}
