@@ -55,7 +55,7 @@ fn decompress_from_gzip(compressed: &[u8]) -> Result<Vec<u8>, anyhow::Error> {
         decompressed_size.copy_from_slice(&compressed[idx_start..]);
         // u32 -> usize to avoid issues on 32-bit architectures
         // also more reasonable since the uncompressed size is given by 4 bytes
-        Vec::with_capacity(u32::from_le_bytes(decompressed_size) as usize)
+        Vec::with_capacity((u32::from_le_bytes(decompressed_size) as usize).min(16 * 1024 * 1024))
     };
 
     let mut decoder = flate2::read::MultiGzDecoder::new(compressed);
@@ -67,7 +67,7 @@ fn decompress_from_gzip(compressed: &[u8]) -> Result<Vec<u8>, anyhow::Error> {
 ///
 /// Used to extract and match the version up front, before deserializing the data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename = "rnotefile_wrapper")]
+#[serde(rename = "rnotefile_wrapper", deny_unknown_fields)]
 struct RnotefileWrapper {
     #[serde(rename = "version")]
     version: semver::Version,
@@ -91,6 +91,45 @@ impl FileFormatLoader for RnoteFile {
         )
         .context("deserializing RnotefileWrapper from bytes failed.")?;
         debug!("loading rnote file v'{}'", wrapper.version);
+        // The writer deliberately emits 0.14.2. Never down-convert a future schema implicitly.
+        anyhow::ensure!(
+            wrapper.version <= semver::Version::new(0, 15, 0) && wrapper.version.pre.is_empty(),
+            "Unsupported Rnote version {}. Open with the original writer to preserve all data.",
+            wrapper.version
+        );
+        if wrapper.version >= semver::Version::new(0, 5, 10) {
+            let data = wrapper
+                .data
+                .as_object()
+                .context("expected Rnote data object")?;
+            anyhow::ensure!(
+                data.len() == 1,
+                "Unknown Rnote data fields; cannot safely edit"
+            );
+            let snapshot = data
+                .get("engine_snapshot")
+                .and_then(|s| s.as_object())
+                .context("Missing engine snapshot")?;
+            for field in [
+                "document",
+                "camera",
+                "stroke_components",
+                "chrono_components",
+                "chrono_counter",
+            ] {
+                if field == "camera" && wrapper.version < semver::Version::new(0, 9, 0) {
+                    anyhow::ensure!(
+                        snapshot.get(field).is_none(),
+                        "Legacy migration would overwrite camera data"
+                    );
+                    continue;
+                }
+                anyhow::ensure!(
+                    snapshot.get(field).is_some(),
+                    "Incomplete Rnote snapshot: missing {field}"
+                );
+            }
+        }
 
         // Conversions for older file format versions happen here
         if semver::VersionReq::parse(">=0.15.0")
@@ -266,6 +305,104 @@ mod tests {
                 .unwrap();
             let reopened = block_on(EngineSnapshot::load_from_rnote_bytes(bytes)).unwrap();
             assert!(ijson::to_value(&reopened.stroke_components).unwrap() == stroke_positions);
+        }
+    }
+
+    fn altered(bytes: &[u8], change: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
+        let mut value = serde_json::from_slice(&decompress_from_gzip(bytes).unwrap()).unwrap();
+        change(&mut value);
+        compress_to_gzip(&serde_json::to_vec(&value).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn reject_lossy_or_incomplete_input_before_editing() {
+        for version in ["0.15.1", "0.16.0", "1.0.0"] {
+            let newer = altered(MODERN, |v| v["version"] = version.into());
+            assert!(block_on(EngineSnapshot::load_from_rnote_bytes(newer)).is_err());
+        }
+        let slot =
+            serde_json::from_slice::<serde_json::Value>(&decompress_from_gzip(MODERN).unwrap())
+                .unwrap()["data"]["engine_snapshot"]["stroke_components"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .position(|entry| entry["value"]["textstroke"].is_object())
+                .unwrap();
+        for bytes in [MODERN, LEGACY] {
+            let nested = altered(bytes, |v| {
+                v["data"]["engine_snapshot"]["stroke_components"][slot]["value"]["textstroke"]["extension"] =
+                    true.into();
+            });
+            // Plain typed deserialization would accept this and silently drop the extension.
+            let file = RnoteFile::load_from_bytes(&nested).unwrap();
+            let previous: EngineSnapshot = ijson::from_value(&file.engine_snapshot).unwrap();
+            let rewritten = serde_json::to_value(previous).unwrap();
+            let text = &rewritten["stroke_components"][slot]["value"]["textstroke"];
+            assert!(text.is_object() && text.get("extension").is_none());
+            for input in [
+                nested,
+                altered(bytes, |v| v["future"] = true.into()),
+                altered(bytes, |v| v["data"]["pages"] = true.into()),
+                altered(bytes, |v| {
+                    v["data"]["engine_snapshot"]["plugin"] = true.into()
+                }),
+                altered(bytes, |v| {
+                    v["data"]["engine_snapshot"]["document"]["extra"] = true.into()
+                }),
+                altered(bytes, |v| {
+                    v["data"]["engine_snapshot"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("stroke_components");
+                }),
+                altered(bytes, |v| {
+                    v["data"]["engine_snapshot"]["stroke_components"][slot]["value"] =
+                        serde_json::json!({"unknown":{}})
+                }),
+                bytes[..bytes.len() - 1].to_vec(),
+            ] {
+                assert!(block_on(EngineSnapshot::load_from_rnote_bytes(input)).is_err());
+            }
+        }
+        let ambiguous = altered(LEGACY, |v| {
+            v["data"]["engine_snapshot"]["stroke_components"][slot]["value"]["textstroke"]["transform"]
+                ["extension"] = 1.into()
+        });
+        assert!(block_on(EngineSnapshot::load_from_rnote_bytes(ambiguous)).is_err());
+    }
+
+    #[test]
+    fn historical_samples_open_edit_and_roundtrip() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../misc/file-tests");
+        for path in std::fs::read_dir(root)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "rnote"))
+        {
+            let bytes = std::fs::read(&path).unwrap();
+            let snapshot = block_on(EngineSnapshot::load_from_rnote_bytes(bytes))
+                .unwrap_or_else(|err| panic!("{path:?}: {err:#}"));
+            let mut engine = Engine::default();
+            let _ = engine.load_snapshot(snapshot);
+            let key = engine.store.keys_sorted_chrono()[0];
+            engine
+                .store
+                .translate_strokes(&[key], Vector2::new(10., 5.));
+            engine.store.update_geometry_for_stroke(key);
+            let expected = engine.take_snapshot();
+            let saved = block_on(engine.save_as_rnote_bytes("test.rnote".into()))
+                .unwrap()
+                .unwrap();
+            let reopened = block_on(EngineSnapshot::load_from_rnote_bytes(saved)).unwrap();
+            assert!(
+                ijson::to_value(&expected.stroke_components).unwrap()
+                    == ijson::to_value(&reopened.stroke_components).unwrap(),
+                "{path:?}"
+            );
+            assert!(
+                ijson::to_value(&expected.chrono_components).unwrap()
+                    == ijson::to_value(&reopened.chrono_components).unwrap()
+            );
         }
     }
 }

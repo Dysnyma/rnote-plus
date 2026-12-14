@@ -40,6 +40,10 @@ impl TryFrom<RnoteFileMaj0Min9> for RnoteFileMaj0Min13 {
         document_config.insert("format", format);
         document_config.insert("background", background);
         document_config.insert("layout", layout);
+        anyhow::ensure!(
+            document.get("config").is_none(),
+            "Legacy migration would overwrite document config"
+        );
         document.insert("config", document_config);
 
         Ok(Self {

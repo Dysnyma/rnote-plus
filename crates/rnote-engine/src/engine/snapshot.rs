@@ -57,7 +57,26 @@ impl EngineSnapshot {
             let result = || -> anyhow::Result<Self> {
                 let rnote_file = rnoteformat::RnoteFile::load_from_bytes(&bytes)
                     .context("loading RnoteFile from bytes failed.")?;
-                Ok(ijson::from_value(&rnote_file.engine_snapshot)?)
+                let mut ignored = None;
+                let snapshot: Self =
+                    serde_ignored::deserialize(&rnote_file.engine_snapshot, |path| {
+                        if ignored.is_none() {
+                            ignored = Some(path.to_string());
+                        }
+                    })?;
+                if let Some(path) = ignored {
+                    anyhow::bail!(
+                        "Unrecognized Rnote field at {path}. Cannot safely edit without losing data."
+                    );
+                }
+                anyhow::ensure!(
+                    snapshot
+                        .stroke_components
+                        .keys()
+                        .all(|k| snapshot.chrono_components.contains_key(k)),
+                    "Missing drawing order for one or more strokes"
+                );
+                Ok(snapshot)
             };
 
             if let Err(_data) = snapshot_sender.send(result()) {

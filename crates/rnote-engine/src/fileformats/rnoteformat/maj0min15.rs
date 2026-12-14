@@ -139,12 +139,22 @@ fn convert_transform_to_affine(obj: &mut IValue) -> anyhow::Result<()> {
     let transform = transform
         .as_object()
         .ok_or(anyhow!("transform is not a JSON object."))?;
+    anyhow::ensure!(
+        transform.len() == 1 && obj.get("affine").is_none(),
+        "Ambiguous or extended legacy transform"
+    );
     let affine = transform
         .get("affine")
         .ok_or(anyhow!("transform does not contain 'affine'."))?
         .as_array()
         .ok_or(anyhow!("affine not an array."))?;
 
+    anyhow::ensure!(
+        affine.len() == 9
+            && [2, 5, 8].map(|i| affine.get(i).and_then(|v| v.to_f64()))
+                == [Some(0.), Some(0.), Some(1.)],
+        "Unsupported or incomplete homogeneous transform"
+    );
     obj.insert(
         "affine",
         vec![

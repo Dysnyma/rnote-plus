@@ -41,6 +41,13 @@ impl TryFrom<RnoteFileMaj0Min5Patch9> for RnoteFileMaj0Min6 {
                 .ok_or_else(|| anyhow!("store snapshot has no value `chrono_counter`."))?,
         );
 
+        // Historical transient maps were intentionally omitted by this migration.
+        store_snapshot.remove("selection_components");
+        store_snapshot.remove("trash_components");
+        anyhow::ensure!(
+            store_snapshot.is_empty(),
+            "Unrecognized legacy store fields"
+        );
         Ok(Self {
             engine_snapshot: engine_snapshot.into(),
         })

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 /// Rnote file in version: maj 0 min 5 patch 9.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct RnoteFileMaj0Min5Patch9 {
     /// The document.
     #[serde(rename = "document", alias = "sheet")]
@@ -66,6 +67,7 @@ impl TryFrom<RnoteFileMaj0Min5Patch8> for RnoteFileMaj0Min5Patch9 {
                     path_upgraded.insert(String::from("start"), ijson::to_value(start)?);
                     let mut segments_upgraded = ijson::IArray::new();
 
+                    // Current segments inherit their start from the path or previous end.
                     for seg in seg_iter {
                         let mut segment_upgraded = ijson::IObject::new();
 
@@ -75,27 +77,24 @@ impl TryFrom<RnoteFileMaj0Min5Patch8> for RnoteFileMaj0Min5Patch9 {
                                 lineto.insert(String::from("end"), ijson::to_value(element)?);
                                 segment_upgraded.insert(String::from("lineto"), lineto);
                             }
-                            SegmentMaj0Min5Patch8::Line { start, end } => {
+                            SegmentMaj0Min5Patch8::Line { end, .. } => {
                                 let mut lineto = ijson::IObject::new();
-                                lineto.insert(String::from("start"), ijson::to_value(start)?);
                                 lineto.insert(String::from("end"), ijson::to_value(end)?);
                                 segment_upgraded.insert(String::from("lineto"), lineto);
                             }
-                            SegmentMaj0Min5Patch8::QuadBez { start, cp, end } => {
+                            SegmentMaj0Min5Patch8::QuadBez { cp, end, .. } => {
                                 let mut quadbezto = ijson::IObject::new();
-                                quadbezto.insert(String::from("start"), ijson::to_value(start)?);
                                 quadbezto.insert(String::from("cp"), ijson::to_value(cp)?);
                                 quadbezto.insert(String::from("end"), ijson::to_value(end)?);
                                 segment_upgraded.insert(String::from("quadbezto"), quadbezto);
                             }
                             SegmentMaj0Min5Patch8::CubBez {
-                                start,
+                                start: _,
                                 cp1,
                                 cp2,
                                 end,
                             } => {
                                 let mut cubbezto = ijson::IObject::new();
-                                cubbezto.insert(String::from("start"), ijson::to_value(start)?);
                                 cubbezto.insert(String::from("cp1"), ijson::to_value(cp1)?);
                                 cubbezto.insert(String::from("cp2"), ijson::to_value(cp2)?);
                                 cubbezto.insert(String::from("end"), ijson::to_value(end)?);

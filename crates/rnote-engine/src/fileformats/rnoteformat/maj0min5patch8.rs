@@ -5,6 +5,7 @@ use std::ops::{Deref, DerefMut};
 
 /// Rnote file in version: maj 0 min 5 patch 8.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct RnoteFileMaj0Min5Patch8 {
     /// The document.
     #[serde(rename = "document", alias = "sheet")]
