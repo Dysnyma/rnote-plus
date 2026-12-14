@@ -14,6 +14,18 @@ type KeyTreeObject = GeomWithData<rstar::primitives::Rectangle<[f64; 2]>, Stroke
 pub(super) struct KeyTree(rstar::RTree<KeyTreeObject, rstar::DefaultParams>);
 
 impl KeyTree {
+    /// When the viewport covers the entire tree, sequential slot order avoids
+    /// traversing every R-tree node and then visiting components in spatial order.
+    pub(super) fn fully_covered_by(&self, area: Aabb) -> bool {
+        let root = self.0.root().envelope();
+        let lower = root.lower();
+        let upper = root.upper();
+        lower[0] >= area.mins.x
+            && lower[1] >= area.mins.y
+            && upper[0] <= area.maxs.x
+            && upper[1] <= area.maxs.y
+    }
+
     /// Insert a new tree object with the given [StrokeKey] and bounds.
     pub(crate) fn insert_with_key(&mut self, key: StrokeKey, bounds: Aabb) {
         self.0.insert(new_keytree_object(key, bounds));

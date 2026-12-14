@@ -259,7 +259,12 @@ impl StrokeStore {
         let extended = viewport.extend_by(viewport.extents() * VIEWPORT_EXTENTS_MARGIN_FACTOR);
         let required =
             viewport.extend_by(viewport.extents() * VIEWPORT_EXTENTS_MARGIN_FACTOR * 0.7);
-        for key in self.keys_unordered_intersecting_bounds(extended) {
+        let candidates = if self.editing.is_empty() && self.key_tree.fully_covered_by(extended) {
+            self.render_components.keys().collect()
+        } else {
+            self.keys_unordered_intersecting_bounds(extended)
+        };
+        for key in candidates {
             if self.trashed(key) == Some(true) {
                 continue;
             }
