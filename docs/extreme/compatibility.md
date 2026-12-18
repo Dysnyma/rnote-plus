@@ -39,6 +39,22 @@ Windows x64 Release 包对应代码提交 `bc1353f4`。GSettings、桌面启动�
 | `rnote-plus-extreme-win-installer.exe` | 98,460,829 | `7daa2bdb49474c83beb223acf37e81e111368fd1a23d0ad22b0c9564b2c1070b` |
 | `rnote-plus-extreme-win-portable-x64.zip` | 157,519,994 | `0e19d24a60e22f6472719b389c3f0f8d0ac0580a6e3d66b1b0a70c5809d8d92c` |
 
+## 第三阶段 Windows x64 Release
+
+本轮分发包对应应用代码 `3d46dad1`，版本号仍为 0.15.0，文件位于 `_mesonbuild/extreme-preview/`。旧版校验值见上表。请将新版 ZIP 解压到新目录，保留现有便携目录的个人数据。
+
+| 产物 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `rnote-plus-extreme-win-installer.exe` | 98,919,787 | `f6563ca680ae470fa1359e8070ee055b5bf3652ccc7141a757e7621018076d7f` |
+| `rnote-plus-extreme-win-portable-x64.zip` | 158,283,724 | `7475de13d5fb8029bd51095d8835f89c3113c294aa38d0cd64d7c191b559d1c3` |
+
+Meson 的桌面条目、GSettings 与 AppStream 三项检查均通过。构建完成后在仓库根目录使用 Python 3.12 执行 [分发检查](lab/check_packages.py) 的命令为 `python docs/extreme/lab/check_packages.py`。
+
+- 检查安装程序头和生成的 Inno 配置中的 x64 目标、独立 AppId、可执行文件名及默认关闭的关联选项。未执行安装或卸载。
+- 完整检查 ZIP 条目校验和，核对便携启动器、图标、独立 GSettings 标识与路径、字体缓存。构建目录、分发运行时与 ZIP 中对应的 GUI、CLI 哈希一致。
+- 临时隔离 XDG 配置和缓存。分发 CLI 在仅使用 System32 作为 PATH 时读完全部六份样本，文件哈希保持一致。为 0.15.0 的内存副本注入不支持的字段后写入临时目录，CLI 拒绝读取并指出该字段，副本字节不变。
+- 没有运行新版 GUI，应用启动、手写和多版本共存需后续验证。详见[第三阶段交互报告](viewport-optimization.md)及[格式边界](document-safety.md)。
+
 ## 后续共存验收
 
 1. 在单独 Windows 测试账户记录原版和普通 Plus 的安装、AppUserModelID、默认打开方式和设置，再把实验版安装到默认独立路径。
