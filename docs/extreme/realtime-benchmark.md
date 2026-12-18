@@ -49,3 +49,7 @@ New-Item -ItemType File $output -ErrorAction Stop | Out-Null
 采样文件按 `commit, scenario, run, backend, adapter, display, frame_id, monotonic_timestamp, kind, value, unit` 保存。用同一单调时间轴关联主线程阶段、worker 和呈现，原始缺失值用空字段表示。对呈现间隔、快照构造时间、输入到快照和输入到可见分别报告分布。应用端计数先以固定大小缓冲记录，退出场景后再落盘，以减少每帧 I/O 干扰。
 
 渲染和交互原型合并门槛为重复出现的 P95/P99 或响应时间改善，同时没有明显的常驻/峰值内存上涨、首笔回退或绘制顺序、混合、裁剪的结果差异。首轮对照使用现有 Windows Vulkan/GSK 实现与一个明确的单因素原型。
+
+## 第三阶段跟进
+
+[第三阶段对照](viewport-optimization.md) 记录了后续的实际调度改动、受控实验和原始样本。本页的全量扫描描述对应优化前版本。
