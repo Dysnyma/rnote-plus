@@ -29,9 +29,9 @@ impl StrokeStore {
         if self.render_comp_state(key) == Some(RenderCompState::BusyRenderingInTask) {
             self.set_rendering_dirty(key);
         }
-        if self.stroke_components.contains_key(key) && !self.editing.contains(&key) {
-            self.editing.push(key);
-        }
+        let stroke = self.stroke_components.get(key)?;
+        // Keep the original envelope throughout a series of transient edits.
+        self.editing.entry(key).or_insert_with(|| stroke.bounds());
         Arc::make_mut(&mut self.stroke_components)
             .get_mut(key)
             .map(Arc::make_mut)
@@ -67,8 +67,11 @@ impl StrokeStore {
     #[allow(unused)]
     pub(crate) fn keys_unordered_intersecting_bounds(&self, bounds: Aabb) -> Vec<StrokeKey> {
         let mut keys = self.key_tree.keys_intersecting_bounds(bounds);
-        for &key in &self.editing {
-            keys.retain(|&k| k != key);
+        if self.editing.is_empty() {
+            return keys;
+        }
+        keys.retain(|k| !self.editing.contains_key(k));
+        for &key in self.editing.keys() {
             if self
                 .get_stroke_ref(key)
                 .is_some_and(|s| bounds.intersects(&s.bounds()))
@@ -150,9 +153,9 @@ impl StrokeStore {
             .get_mut(key)
             .map(Arc::make_mut)
         {
+            let old = self.editing.remove(&key).unwrap_or_else(|| stroke.bounds());
             stroke.update_geometry();
-            self.editing.retain(|k| *k != key);
-            self.key_tree.update_with_key(key, stroke.bounds());
+            self.key_tree.update_with_key(key, old, stroke.bounds());
             self.set_rendering_dirty(key);
         }
     }
@@ -221,13 +224,9 @@ impl StrokeStore {
     }
 
     pub(crate) fn set_stroke_pos(&mut self, key: StrokeKey, pos: Vector2) {
-        let Some(stroke) = Arc::make_mut(&mut self.stroke_components)
-            .get_mut(key)
-            .map(Arc::make_mut)
-        else {
-            return;
-        };
-        stroke.set_pos(pos);
+        if let Some(stroke) = self.get_stroke_mut(key) {
+            stroke.set_pos(pos);
+        }
     }
 
     /// Translate the strokes by the offset.
@@ -241,8 +240,9 @@ impl StrokeStore {
             {
                 {
                     // translate the stroke geometry
+                    let old = self.editing.remove(&key).unwrap_or_else(|| stroke.bounds());
                     stroke.translate(offset);
-                    self.key_tree.update_with_key(key, stroke.bounds());
+                    self.key_tree.update_with_key(key, old, stroke.bounds());
                     self.set_rendering_dirty(key);
                 }
             }
@@ -283,8 +283,9 @@ impl StrokeStore {
             {
                 {
                     // rotate the stroke geometry
+                    let old = self.editing.remove(&key).unwrap_or_else(|| stroke.bounds());
                     stroke.rotate(angle, center);
-                    self.key_tree.update_with_key(key, stroke.bounds());
+                    self.key_tree.update_with_key(key, old, stroke.bounds());
                     self.set_rendering_dirty(key);
                 }
             }
@@ -439,8 +440,9 @@ impl StrokeStore {
             {
                 {
                     // rotate the stroke geometry
+                    let old = self.editing.remove(&key).unwrap_or_else(|| stroke.bounds());
                     stroke.scale(scale);
-                    self.key_tree.update_with_key(key, stroke.bounds());
+                    self.key_tree.update_with_key(key, old, stroke.bounds());
                     self.set_rendering_dirty(key);
                 }
             }

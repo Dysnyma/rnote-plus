@@ -32,7 +32,16 @@ impl KeyTree {
     }
 
     /// Removes the [KeyTreeObject] for the given key.
-    pub(crate) fn remove_with_key(&mut self, key: StrokeKey) -> Option<KeyTreeObject> {
+    pub(crate) fn remove_with_key(
+        &mut self,
+        key: StrokeKey,
+        old_bounds: Aabb,
+    ) -> Option<KeyTreeObject> {
+        // Use the old envelope to descend the tree. A stale hint must never
+        // leave a second entry behind when the same key is reinserted.
+        if let Some(object) = self.0.remove(&new_keytree_object(key, old_bounds)) {
+            return Some(object);
+        }
         let object_to_remove = self.0.iter().find(|&object| object.data == key)?.to_owned();
 
         self.0.remove(&object_to_remove)
@@ -41,8 +50,8 @@ impl KeyTree {
     /// Update the Tree with new bounds for the given key.
     ///
     /// Has to be called when the geometry of the stroke has changed.
-    pub(crate) fn update_with_key(&mut self, key: StrokeKey, new_bounds: Aabb) {
-        self.remove_with_key(key);
+    pub(crate) fn update_with_key(&mut self, key: StrokeKey, old_bounds: Aabb, new_bounds: Aabb) {
+        self.remove_with_key(key, old_bounds);
         self.insert_with_key(key, new_bounds);
     }
 

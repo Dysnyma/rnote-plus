@@ -95,7 +95,7 @@ pub struct StrokeStore {
     active_render_keys: Vec<StrokeKey>,
     // A brush may grow beyond its indexed bounds before pen-up.
     #[serde(skip)]
-    editing: Vec<StrokeKey>,
+    editing: std::collections::HashMap<StrokeKey, p2d::bounding_volume::Aabb>,
     #[serde(skip)]
     history: VecDeque<HistoryEntry>,
     /// The index of the current live document in the history stack.
@@ -118,7 +118,7 @@ impl Default for StrokeStore {
             render_components: SecondaryMap::new(),
             render_queue: Default::default(),
             active_render_keys: vec![],
-            editing: vec![],
+            editing: Default::default(),
 
             // Start off with state in the history
             history: VecDeque::from(vec![HistoryEntry::default()]),
@@ -369,9 +369,9 @@ impl StrokeStore {
         Arc::make_mut(&mut self.chrono_components).remove(key);
         self.render_queue.cancel(key);
         self.render_components.remove(key);
-        self.editing.retain(|k| *k != key);
-
-        self.key_tree.remove_with_key(key);
+        let stroke = self.stroke_components.get(key)?;
+        let old = self.editing.remove(&key).unwrap_or_else(|| stroke.bounds());
+        self.key_tree.remove_with_key(key, old);
         Arc::make_mut(&mut self.stroke_components)
             .remove(key)
             .map(|stroke| (*stroke).clone())

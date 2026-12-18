@@ -253,3 +253,36 @@ fn visible_document_page_starts_in_first_batch_and_stays_behind_ink() {
         page
     );
 }
+
+#[test]
+fn stale_envelope_falls_back_without_ghosts_or_duplicate_keys() {
+    let mut e = Engine::default();
+    let key = e.store.insert_stroke(brush(0., 25.), None);
+    let same = e.store.insert_stroke(brush(0., 25.), None);
+    let bounds = e.store.get_stroke_ref(key).unwrap().bounds();
+    e.store.key_tree.update_with_key(key, view(5000.), bounds);
+    assert_eq!(e.store.key_tree.iter().count(), 2);
+    for _ in 0..3 {
+        e.store
+            .get_stroke_mut(key)
+            .unwrap()
+            .translate(Vector2::new(100., 0.));
+    }
+    e.store.update_geometry_for_stroke(key);
+    assert_eq!(e.store.keys_unordered_intersecting_bounds(view(0.)), [same]);
+    assert_eq!(
+        e.store.keys_unordered_intersecting_bounds(view(300.)),
+        [key]
+    );
+    e.store
+        .get_stroke_mut(key)
+        .unwrap()
+        .translate(Vector2::new(100., 0.));
+    e.store.remove_stroke(key).unwrap();
+    assert_eq!(e.store.key_tree.iter().count(), 1);
+    assert!(
+        e.store
+            .keys_unordered_intersecting_bounds(view(300.))
+            .is_empty()
+    );
+}
