@@ -20,6 +20,10 @@ def build(label, ref):
         z.extractall(tree)
     store = tree/'crates/rnote-engine/src/store'
     shutil.copyfile(LAB/'viewport.rs', store/'viewport_lab.rs')
+    if (store/'render_queue.rs').exists():
+        shutil.copyfile(LAB/'policies.rs', store/'policies.rs')
+        with (store/'viewport_lab.rs').open('a') as f:
+            f.write('\n#[path="policies.rs"] mod policies;\n')
     with (store/'mod.rs').open('a') as f:
         f.write('\n#[cfg(test)]\nmod viewport_lab;\n')
     (tree/'revision').write_text(commit)
@@ -31,9 +35,6 @@ def build(label, ref):
             if msg.get('executable') and msg['target']['name'] == 'rnote_engine']
     shutil.copyfile(exe, ROOT/(label+'.exe'))
 
-
-if __name__ == '__main__' and sys.argv[1] == 'build':
-    build(*sys.argv[2:])
 
 def sample(out, label, case, n):
     import time
@@ -76,6 +77,10 @@ def sample(out, label, case, n):
         revision=(ROOT/label/'revision').read_text(), elapsed=time.perf_counter()-start)))
 
 
+if __name__ == '__main__' and sys.argv[1] == 'build':
+    build(*sys.argv[2:])
+
+
 if __name__ == '__main__' and sys.argv[1] == 'run':
     output = ROOT/sys.argv[2]
     output.mkdir(exist_ok=True)
@@ -87,3 +92,22 @@ if __name__ == '__main__' and sys.argv[1] == 'run':
         for label in sys.argv[3:][::(-1)**i]:
             if not (output/f'{label}-{case}-{n}.json').exists():
                 sample(output, label, case, n)
+
+
+if __name__ == '__main__' and sys.argv[1] == 'controls':
+    from sample import compiler_processes, wait_for_idle
+    output = ROOT/'crossover'
+    output.mkdir(exist_ok=True)
+    for case, n in [('dense', 100000), ('zoom', 100000), ('mixed', 10000),
+                    ('pdf', 0), ('pan', 100000), ('edit', 10000)]:
+        for label in ['after', 'before']:
+            if not (output/f'{label}-{case}-{n}.json').exists():
+                sample(output, label, case, n)
+    idle = wait_for_idle(35)
+    with (ROOT/'policies.log').open('xb') as f:
+        proc = subprocess.run([ROOT/'after.exe', 'store::viewport_lab::policies::policies',
+                               '--ignored', '--exact', '--nocapture', '--test-threads=1'],
+                              stdout=f, stderr=subprocess.STDOUT, timeout=90)
+    if proc.returncode or compiler_processes():
+        raise RuntimeError('Policy controls failed')
+    print('Policy control complete, CPU before launch', idle)
