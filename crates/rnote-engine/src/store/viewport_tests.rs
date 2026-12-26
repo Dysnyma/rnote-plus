@@ -286,3 +286,43 @@ fn stale_envelope_falls_back_without_ghosts_or_duplicate_keys() {
             .is_empty()
     );
 }
+
+#[test]
+fn live_extent_matches_reference_after_edit_trash_and_history() {
+    let mut s = crate::StrokeStore::default();
+    let check = |s: &crate::StrokeStore| {
+        let old = s.bounds_for_strokes(&s.stroke_keys_as_rendered());
+        assert_eq!(s.live_content_bounds(), old);
+        let height = old.map_or(0., |b| b.maxs.y.max(0.) - b.mins.y.min(0.));
+        assert_eq!(s.calc_height(), height);
+    };
+    check(&s);
+    let mut keys = vec![];
+    for i in 0..256 {
+        let k = s.insert_stroke(brush(i as f64, i as f64 + 40.), None);
+        s.translate_strokes(&[k], Vector2::new(30., 100. + i as f64));
+        keys.push(k);
+    }
+    let _ = s.record(Instant::now());
+    check(&s);
+    s.get_stroke_mut(keys[90])
+        .unwrap()
+        .translate(Vector2::new(80., -700.));
+    check(&s);
+    s.update_geometry_for_stroke(keys[90]);
+    check(&s);
+    for &k in &[keys[90], keys[0], keys[255]] {
+        s.set_trashed(k, true);
+        check(&s);
+    }
+    let _ = s.record(Instant::now());
+    let _ = s.undo(Instant::now());
+    check(&s);
+    let _ = s.redo(Instant::now());
+    check(&s);
+    s.set_trashed_keys(&keys, true);
+    check(&s);
+    s.set_trashed(keys[1], false);
+    s.remove_stroke(keys[0]);
+    check(&s);
+}

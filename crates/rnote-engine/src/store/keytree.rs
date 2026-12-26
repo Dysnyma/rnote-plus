@@ -26,6 +26,37 @@ impl KeyTree {
             && upper[1] <= area.maxs.y
     }
 
+    /// Validate that every extreme is still attained by a live stroke. Trash is
+    /// retained in the index for undo. Merely taking the root can therefore
+    /// overestimate the page size after erasing a boundary stroke.
+    pub(super) fn live_envelope(
+        &self,
+        count: usize,
+        live: impl Fn(StrokeKey) -> bool,
+    ) -> Option<Aabb> {
+        if count == 0 || count != self.0.size() {
+            return None;
+        }
+        let envelope = self.0.root().envelope();
+        let lo = envelope.lower();
+        let hi = envelope.upper();
+        for axis in 0..2 {
+            for edge in [lo[axis], hi[axis]] {
+                let (mut a, mut b) = (lo, hi);
+                a[axis] = edge;
+                b[axis] = edge;
+                if !self
+                    .0
+                    .locate_in_envelope_intersecting(rstar::AABB::from_corners(a, b))
+                    .any(|o| live(o.data))
+                {
+                    return None;
+                }
+            }
+        }
+        Some(Aabb::new(Vector2::from_array(lo), Vector2::from_array(hi)))
+    }
+
     /// Insert a new tree object with the given [StrokeKey] and bounds.
     pub(crate) fn insert_with_key(&mut self, key: StrokeKey, bounds: Aabb) {
         self.0.insert(new_keytree_object(key, bounds));

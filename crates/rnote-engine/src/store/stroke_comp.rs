@@ -169,19 +169,33 @@ impl StrokeStore {
         });
     }
 
-    /// Calculate the height needed to fit all strokes.
+    /// Auto-expansion depends on the union of geometry, never on paint order.
+    pub(crate) fn live_content_bounds(&self) -> Option<Aabb> {
+        if self.editing.is_empty()
+            && let Some(bounds) = self
+                .key_tree
+                .live_envelope(self.stroke_components.len(), |k| {
+                    self.trashed(k) != Some(true)
+                })
+        {
+            return Some(bounds);
+        }
+        // Uncommitted geometry, missing entries or a deleted extreme require
+        // inspecting live geometry. No temporary keys or chronological sort.
+        self.stroke_components
+            .iter()
+            .filter(|(k, _)| self.trashed(*k) != Some(true))
+            .map(|(_, s)| s.bounds())
+            .reduce(|mut a, b| {
+                a.merge(&b);
+                a
+            })
+    }
+
+    /// Include the origin even for documents wholly above or below it.
     pub(crate) fn calc_height(&self) -> f64 {
-        let strokes_iter = self
-            .stroke_keys_unordered()
-            .into_iter()
-            .filter_map(|key| self.stroke_components.get(key));
-
-        let strokes_min_y = strokes_iter
-            .clone()
-            .fold(0.0, |acc, stroke| stroke.bounds().mins[1].min(acc));
-        let strokes_max_y = strokes_iter.fold(0.0, |acc, stroke| stroke.bounds().maxs[1].max(acc));
-
-        strokes_max_y - strokes_min_y
+        self.live_content_bounds()
+            .map_or(0., |b| b.maxs.y.max(0.) - b.mins.y.min(0.))
     }
 
     /// Calculate the width needed to fit all strokes.
