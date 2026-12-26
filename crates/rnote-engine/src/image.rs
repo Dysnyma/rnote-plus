@@ -389,3 +389,31 @@ pub(super) fn convert_image_bgra_to_rgba(_width: u32, _height: u32, mut bytes: V
     }
     bytes
 }
+
+#[test]
+fn ink_before_first_layout_preserves_text_pixels() {
+    use piet::{Text, TextLayoutBuilder, kurbo::Point};
+    let draw = |ink: bool| {
+        Image::gen_with_piet(
+            |cx| {
+                if ink {
+                    cx.fill(piet::kurbo::Rect::new(1., 1., 6., 4.), &piet::Color::BLACK);
+                }
+                for (y, text) in [(10., "Rnote 123"), (36., "笔迹 + text")] {
+                    let layout = cx.text().new_text_layout(text).build().unwrap();
+                    cx.draw_text(&layout, Point::new(12., y));
+                }
+                Ok(())
+            },
+            Aabb::new(p2d::math::Vector2::ZERO, p2d::math::Vector2::new(240., 80.)),
+            1.,
+        )
+        .unwrap()
+    };
+    let with_ink = draw(true);
+    let text = draw(false);
+    let rows = 8 * text.pixel_width as usize * 4;
+    assert_ne!(&with_ink.data[..rows], &text.data[..rows]);
+    assert!(text.data[rows..].iter().any(|b| *b != 0));
+    assert_eq!(&with_ink.data[rows..], &text.data[rows..]);
+}
