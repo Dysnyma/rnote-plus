@@ -33,3 +33,10 @@
 - [缓存回收与失效](render-cache.md)
 - [异步调度与正确性](render-scheduler.md)
 - [文档安全与格式演进规范](document-safety.md)
+
+## 第四阶段
+
+- [阶段报告与交付](phase4-report.md) · [复现步骤](phase4-reproduction.md) · [原始数据](lab/results/2026-12-26)
+- [首次编辑](first-edit-latency.md) · [GTK 实时回放](realtime-performance.md) · [输入延迟](input-latency.md)
+- [内置监视器与数位笔验收](performance-monitor.md) · [内存和显存](memory-analysis.md)
+- [百万笔迹](million-strokes.md) · [PDF 性能](pdf-performance.md) · [Windows 窗口](windows-investigation.md)

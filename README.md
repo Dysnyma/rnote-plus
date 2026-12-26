@@ -4,7 +4,9 @@ Rnote Plus 极端预览版从 Rnote Plus 的 `dev` 分出，用于验证有实�
 
 ## 当前阶段
 
-Windows 程序名为 `rnote-plus-extreme.exe`，命令行工具为 `rnote-plus-extreme-cli.exe`。文档沿用 `.rnote` 格式。第一项实验优化大文档加载时的笔迹空间索引构建，见 [实验记录](docs/extreme/experiments.md)。
+Windows 程序名为 `rnote-plus-extreme.exe`，命令行工具为 `rnote-plus-extreme-cli.exe`。文档沿用 `.rnote` 格式。
+
+[第四阶段报告](docs/extreme/phase4-report.md)记录了首笔卡顿和连续缩放的改进。10 万笔迹的 GTK 模拟书写回放中，绘制间隔 P95 从 15.99 ms 降到 8.99 ms。真实数位笔到屏延迟仍待测量。**Ctrl+Shift+M** 切换[性能监视器](docs/extreme/performance-monitor.md)，**Ctrl+Alt+M** 导出 CSV。
 
 ## 构建和运行
 

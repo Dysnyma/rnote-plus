@@ -61,3 +61,32 @@ Meson 的桌面条目、GSettings 与 AppStream 三项检查均通过。构建�
 2. 同时打开三个应用，核对窗口和任务栏身份。调整实验版的设置并重新打开，检查写入路径和原设置。建立独立的自动保存草稿并验证恢复。
 3. 在三版本分别用测试文档副本读写和重开。检查 Windows 打开方式仍使用原默认值，并验证可选的实验版 ProgID。
 4. 逐个卸载，确认其他版本的应用、快捷方式和数据仍可用。保留测试日志与配置快照。
+
+## 第四阶段 Windows x64 Release
+
+2026-12-26，应用代码 `8414e030`，版本 0.15.0。新文件在 `_mesonbuild/extreme-preview/`。第三阶段安装程序及 ZIP 已另存到 `_mesonbuild/phase4/phase3-packages/`，两个 SHA-256 均与第三阶段记录一致。新版 ZIP 请解压到新目录，避免覆盖现有便携数据。
+
+| 产物 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `rnote-plus-extreme-win-installer.exe` | 54,130,912 | `0caa68b2aeec50231e5951c8d7a4e903ddfa6097b8362cc98abcb9c34407be5e` |
+| `rnote-plus-extreme-win-portable-x64.zip` | 101,809,055 | `083581c3b0e5ad877c796a14a99ca6a79c24b1c5a101a14c7b3676840fc5c7c1` |
+
+按本文前面的步骤准备 Meson。为控制链接内存并与[本轮对照实验](phase4-reproduction.md)一致，在 UCRT64 中设置以下变量后构建。关闭 LTO 和调试信息会影响包体积和生成代码，勿将不同构建参数的包体积变化归因于引擎优化。
+
+```bash
+export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+export CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_BUILD_JOBS=2
+meson compile -C _mesonbuild/extreme-preview -j 1 build-windows-packages
+meson test -C _mesonbuild/extreme-preview --no-rebuild --print-errorlogs
+```
+
+使用 Windows Python 3.12 在仓库根目录复核分发包。确保已有产物备份后再重新构建。
+
+```powershell
+python -B docs/extreme/lab/check_packages.py
+python -B docs/extreme/lab/verify_payload.py
+```
+
+- Meson 的桌面条目、GSettings 和 AppStream 三项检查通过。[分发检查](lab/check_packages.py)确认程序与构建输出一致，验证 ZIP 全部 CRC、应用标识、缓存路径和安装器默认选项。分发版 CLI 读取六份历史夹具，原始文件哈希不变。未知快照字段的副本被拒绝且保持不变。
+- [额外校验](lab/verify_payload.py)确认 GUI 与 CLI 的 PE 架构为 x64，GUI 含性能导出动作。便携包的 1,170 个运行时文件逐一匹配分发目录的 SHA-256。当前 Inno Setup 6.4 单一 LZMA2 数据流解压到结尾，共 250,222,339 字节，与目录总大小一致。安装器可能变换指令编码，这项检查只验证流与总大小。未运行安装器、修改文件关联或执行卸载。
+- 分发 GUI 在独立隐藏桌面内屏坐标打开 0.14.2 副本。窗口 DPI 168，标题包含中文产品名。关闭后检查设置路径、字体缓存均隔离，副本 SHA-256 不变。
