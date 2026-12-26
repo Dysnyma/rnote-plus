@@ -108,6 +108,9 @@ fn first_edit() {
         let mut key = None;
         match op {
             "pen" | "coldpen" => {
+                // Timing-sensitive builders must see identical sample timestamps,
+                // even when the renderer consumes very different CPU time.
+                let epoch = Instant::now() - std::time::Duration::from_millis(100);
                 let mut send = |j: usize| {
                     let element = Element::new(
                         Vector2::new(80. + j as f64 * 2., 60. + (j % 4) as f64),
@@ -125,7 +128,11 @@ fn first_edit() {
                             modifier_keys,
                         }
                     };
-                    let _ = e.handle_pen_event(event, None, Instant::now());
+                    let _ = e.handle_pen_event(
+                        event,
+                        None,
+                        epoch + std::time::Duration::from_millis(j as u64 * 5),
+                    );
                 };
                 parts[0] = stage(|| send(0));
                 parts[1] = stage(|| {
@@ -229,10 +236,19 @@ fn first_edit() {
             }
         }
         let pixels = digest.finish();
+        let mut path = DefaultHasher::new();
+        if matches!(op, "pen" | "coldpen") {
+            let k = e.store.stroke_components.keys().last().unwrap();
+            let Stroke::BrushStroke(b) = &**e.store.stroke_components.get(k).unwrap() else {
+                panic!()
+            };
+            path.write(&serde_json::to_vec(&b.path).unwrap());
+        }
+        let geometry = path.finish();
         let close = stage(|| drop(e));
         let [a, b, c, d] = parts;
         println!(
-            "EDIT,{i},{op},{n},{setup},{first},{initial_jobs},{prep},{action},{a},{b},{c},{d},{history},{dispatch},{settle},{jobs},{active},{end},{close},{bytes},{pixels}"
+            "EDIT,{i},{op},{n},{setup},{first},{initial_jobs},{prep},{action},{a},{b},{c},{d},{history},{dispatch},{settle},{jobs},{active},{end},{close},{bytes},{pixels},{geometry}"
         );
     }
 }
