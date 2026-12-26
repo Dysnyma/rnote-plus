@@ -81,6 +81,7 @@ mod imp {
         pub(crate) drawing_cursor_enabled: Cell<bool>,
 
         pub(crate) engine: RefCell<Engine>,
+        pub(crate) trace: RefCell<Option<crate::performance::Trace>>,
         pub(crate) engine_task_handler_handle: RefCell<Option<glib::JoinHandle<()>>>,
         pub(crate) animation_callback_id: RefCell<Option<gtk4::TickCallbackId>>,
 
@@ -180,6 +181,7 @@ mod imp {
                 drawing_cursor_enabled: Cell::new(false),
 
                 engine: RefCell::new(engine),
+                trace: RefCell::default(),
                 engine_task_handler_handle: RefCell::new(None),
                 animation_callback_id: RefCell::new(None),
 
@@ -248,7 +250,13 @@ mod imp {
 
                     loop {
                         if let Some(task) = task_rx.recv().await {
+                            let start = canvas.trace_start();
                             let (widget_flags, quit) = canvas.engine_mut().handle_engine_task(task);
+                            if let Some(start) = start
+                                && let Some(trace) = canvas.imp().trace.borrow_mut().as_mut()
+                            {
+                                trace.merge(start);
+                            }
                             canvas.emit_handle_widget_flags(widget_flags);
 
                             if quit {
@@ -477,7 +485,7 @@ mod imp {
 
         fn snapshot(&self, snapshot: &gtk4::Snapshot) {
             let obj = self.obj();
-
+            let start = obj.trace_start();
             if let Err(e) = || -> anyhow::Result<()> {
                 let clip_bounds = if let Some(parent) = obj.parent() {
                     Aabb::new_positive(
@@ -494,9 +502,15 @@ mod imp {
                 snapshot.push_clip(&graphene::Rect::from_p2d_aabb(clip_bounds));
 
                 // Draw the entire engine
-                self.engine
+                let visible = self
+                    .engine
                     .borrow()
-                    .draw_to_gtk_snapshot(snapshot, obj.bounds())?;
+                    .draw_counted_snapshot(snapshot, obj.bounds())?;
+                if let Some(start) = start
+                    && let Some(trace) = self.trace.borrow_mut().as_mut()
+                {
+                    trace.snapshot(start, visible);
+                }
 
                 // pop the clip
                 snapshot.pop();

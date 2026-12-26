@@ -259,11 +259,25 @@ impl StrokeStore {
         let extended = viewport.extend_by(viewport.extents() * VIEWPORT_EXTENTS_MARGIN_FACTOR);
         let required =
             viewport.extend_by(viewport.extents() * VIEWPORT_EXTENTS_MARGIN_FACTOR * 0.7);
+        #[cfg(feature = "ui")]
+        let query = self
+            .render_queue
+            .stats
+            .as_ref()
+            .map(|_| std::time::Instant::now());
         let candidates = if self.editing.is_empty() && self.key_tree.fully_covered_by(extended) {
             self.render_components.keys().collect()
         } else {
             self.keys_unordered_intersecting_bounds(extended)
         };
+        #[cfg(feature = "ui")]
+        if let Some(t) = query
+            && let Some(stats) = &mut self.render_queue.stats
+        {
+            stats.query_us = t.elapsed().as_secs_f64() * 1e6;
+            stats.candidates = candidates.len();
+            stats.queries += 1;
+        }
         for key in candidates {
             if self.trashed(key) == Some(true) {
                 continue;
@@ -272,6 +286,16 @@ impl StrokeStore {
                 continue;
             };
             component.in_view = true;
+            #[cfg(feature = "ui")]
+            if let Some(stats) = &mut self.render_queue.stats {
+                stats.eligible += 1;
+                if !force_regenerate
+                    && (component.state == RenderCompState::Complete
+                        || matches!(component.state,RenderCompState::ForViewport(old) if old.contains(&required)))
+                {
+                    stats.cache_hits += 1;
+                }
+            }
             if !force_regenerate {
                 match component.state {
                     RenderCompState::Complete => continue,

@@ -26,8 +26,27 @@ struct Request {
     token: Option<Arc<()>>,
 }
 
+/// Snapshot of runtime counters. One sample never scans the document.
+#[cfg(feature = "ui")]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RenderStats {
+    pub total: usize,
+    pub active: usize,
+    pub waiting: usize,
+    pub outstanding: usize,
+    pub cancelled: u64,
+    pub candidates: usize,
+    pub queries: u64,
+    pub query_us: f64,
+    pub cache_hits: u64,
+    pub eligible: u64,
+}
+
 #[derive(Debug, Default)]
 pub(super) struct RenderQueue {
+    #[cfg(feature = "ui")]
+    pub(super) stats: Option<Box<RenderStats>>,
+    pending: usize,
     next: u64,
     requests: HashMap<StrokeKey, Request>,
     waiting: VecDeque<(StrokeKey, u64)>,
@@ -48,7 +67,16 @@ impl RenderQueue {
     }
 
     pub(super) fn cancel(&mut self, key: StrokeKey) {
-        self.requests.remove(&key);
+        let removed = self.requests.remove(&key);
+        if removed.as_ref().is_some_and(|r| r.token.is_none()) {
+            self.pending -= 1;
+        }
+        #[cfg(feature = "ui")]
+        if removed.is_some()
+            && let Some(stats) = &mut self.stats
+        {
+            stats.cancelled += 1;
+        }
         // Amortize removal of obsolete FIFO entries under rapid repeated invalidation.
         if self.waiting.len() > self.requests.len() * 2 + MAX_OUTSTANDING {
             self.waiting
@@ -58,12 +86,18 @@ impl RenderQueue {
 
     pub(super) fn cancel_all(&mut self) {
         // Keep IDs and outstanding slots until the old results are consumed, even across loads.
+        #[cfg(feature = "ui")]
+        if let Some(stats) = &mut self.stats {
+            stats.cancelled += self.requests.len() as u64;
+        }
         self.requests = HashMap::new();
+        self.pending = 0;
         self.waiting = VecDeque::new();
     }
 
     pub(super) fn enqueue(&mut self, key: StrokeKey, area: Aabb, scale: f64, visible_page: bool) {
         self.cancel(key);
+        self.pending += 1;
         self.next += 1;
         let id = self.next;
         self.requests.insert(
@@ -86,6 +120,10 @@ impl RenderQueue {
 
     #[cfg(test)]
     pub(super) fn counts(&self) -> (usize, usize, usize) {
+        assert_eq!(
+            self.pending,
+            self.requests.values().filter(|r| r.token.is_none()).count()
+        );
         (
             self.requests.len(),
             self.waiting.len(),
@@ -95,6 +133,28 @@ impl RenderQueue {
 }
 
 impl StrokeStore {
+    /// Counters are per canvas and only live while the monitor is enabled.
+    #[cfg(feature = "ui")]
+    pub fn monitor_rendering(&mut self, enabled: bool) {
+        self.render_queue.stats = enabled.then(Box::default);
+    }
+
+    #[cfg(feature = "ui")]
+    pub fn render_stats(&self) -> Option<RenderStats> {
+        let q = &self.render_queue;
+        let stats = **q.stats.as_ref()?;
+        // Outstanding also includes obsolete jobs until their completion arrives.
+        let issued = q.outstanding.len();
+        let pending = q.pending;
+        Some(RenderStats {
+            total: self.stroke_components.len(),
+            active: self.active_render_keys.len(),
+            waiting: pending,
+            outstanding: issued,
+            ..stats
+        })
+    }
+
     pub(super) fn dispatch_render_jobs(&mut self, tx: &EngineTaskSender) {
         let queue = &mut self.render_queue;
         while queue.outstanding.len() < MAX_OUTSTANDING {
@@ -104,6 +164,7 @@ impl StrokeStore {
             let Some(request) = queue.requests.get_mut(&key).filter(|r| r.id == id) else {
                 continue;
             };
+            queue.pending -= 1;
             let Some(stroke) = self.stroke_components.get(key).cloned() else {
                 queue.requests.remove(&key);
                 continue;

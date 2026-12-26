@@ -37,6 +37,7 @@ impl RnAppWindow {
     /// We can then either toggle the state through activating the action, or set the state explicitly through
     /// `action.change_state(<request>)`
     pub(crate) fn setup_actions(&self) {
+        crate::performance::install(self);
         let action_open_settings = gio::SimpleAction::new("open-settings", None);
         self.add_action(&action_open_settings);
         let action_about = gio::SimpleAction::new("about", None);
@@ -1190,6 +1191,8 @@ impl RnAppWindow {
     pub(crate) fn setup_action_accels(&self) {
         let app = self.app();
 
+        app.set_accels_for_action("win.performance", &["<Ctrl><Shift>m"]);
+        app.set_accels_for_action("win.export-performance", &["<Ctrl><Alt>m"]);
         app.set_accels_for_action("win.active-tab-close", &["<Ctrl>w"]);
         app.set_accels_for_action("win.fullscreen", &["F11"]);
         app.set_accels_for_action("win.keyboard-shortcuts", &["<Ctrl>question"]);

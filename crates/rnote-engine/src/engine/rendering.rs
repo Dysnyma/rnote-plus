@@ -163,6 +163,17 @@ impl Engine {
         snapshot: &gtk4::Snapshot,
         surface_bounds: p2d::bounding_volume::Aabb,
     ) -> anyhow::Result<()> {
+        self.draw_counted_snapshot(snapshot, surface_bounds)
+            .map(|_| ())
+    }
+
+    /// Return the number of strokes in this snapshot without repeating the query.
+    #[cfg(feature = "ui")]
+    pub fn draw_counted_snapshot(
+        &self,
+        snapshot: &gtk4::Snapshot,
+        surface_bounds: p2d::bounding_volume::Aabb,
+    ) -> anyhow::Result<usize> {
         use crate::engine::visual_debug;
         use crate::engine_view;
         use crate::{drawable::DrawableOnDoc, ext::GrapheneRectExt};
@@ -237,7 +248,7 @@ impl Engine {
             visual_debug::draw_statistics_to_gtk_snapshot(snapshot, self, surface_bounds)?;
         }
 
-        Ok(())
+        Ok(non_highlighter_keys.len() + highlighter_keys.len())
     }
 
     #[cfg(feature = "ui")]

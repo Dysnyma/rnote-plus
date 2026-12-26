@@ -186,7 +186,10 @@ pub(crate) fn handle_pointer_controller_event(
         let modifier_keys = retrieve_modifier_keys(event.modifier_state());
         let pen_mode = retrieve_pen_mode(event);
 
+        let timing = canvas.trace_start();
+        let mut points = 0;
         for (element, event_time) in elements {
+            points += 1;
             trace!(?element, ?pen_state, ?modifier_keys, ?pen_mode, event_time_delta=?now.duration_since(event_time), msg="handle pen event element");
 
             // Workaround for https://github.com/flxzt/rnote/issues/785
@@ -246,6 +249,11 @@ pub(crate) fn handle_pointer_controller_event(
                     propagation = ep.into_glib();
                 }
             }
+        }
+        if let Some(start) = timing
+            && widget_flags.redraw
+        {
+            canvas.trace_input(now, start, points);
         }
     }
 

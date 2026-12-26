@@ -5,6 +5,8 @@ pub mod chrono_comp;
 pub mod keytree;
 pub mod render_comp;
 mod render_queue;
+#[cfg(feature = "ui")]
+pub use render_queue::RenderStats;
 pub mod selection_comp;
 pub mod stroke_comp;
 pub mod trash_comp;
